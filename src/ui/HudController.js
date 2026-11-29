@@ -242,7 +242,15 @@ export class HudController {
     }
   }
 
-  setMixerSliders(bell, water, wind) {
+  updateAudioZoneUI(zoneMeta) {
+    if (!zoneMeta) return;
+    const badgeEl = document.getElementById('mixer-zone-badge');
+    const descEl = document.getElementById('mixer-zone-desc');
+    if (badgeEl) badgeEl.textContent = `${zoneMeta.icon} ${zoneMeta.label}`;
+    if (descEl) descEl.textContent = zoneMeta.desc;
+  }
+
+  setMixerSliders(bell, water, wind, ambience = 55) {
     const setSlider = (type, val) => {
       const slider = document.getElementById(`slider-${type}`);
       const valEl = document.getElementById(`val-${type}`);
@@ -252,10 +260,12 @@ export class HudController {
 
     setSlider('water', water);
     setSlider('wind', wind);
+    setSlider('ambience', ambience);
 
     this.audioEngine.bellLevel = bell / 100;
     this.audioEngine.waterLevel = water / 100;
     this.audioEngine.windLevel = wind / 100;
+    this.audioEngine.ambienceLevel = ambience / 100;
     this.audioEngine.updateContinuousVolumes();
   }
 
@@ -274,9 +284,10 @@ export class HudController {
     };
 
     const meta = SPACE_META.buseoksa;
-    this.setMixerSliders(meta.defaultBellMix, meta.defaultWaterMix, meta.defaultWindMix);
+    this.setMixerSliders(meta.defaultBellMix, meta.defaultWaterMix, meta.defaultWindMix, 55);
     this.audioEngine.startDefaultPlayback();
     syncAudioMuteUI(this.audioEngine.isPlaying);
+    this.updateAudioZoneUI(this.audioEngine.getActiveZoneMeta?.());
 
     audioMuteBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -298,7 +309,7 @@ export class HudController {
       audioSettingsBtn?.setAttribute('aria-expanded', 'false');
     });
 
-    ['water', 'wind'].forEach((type) => {
+    ['water', 'wind', 'ambience'].forEach((type) => {
       const slider = document.getElementById(`slider-${type}`);
       if (!slider) return;
       slider.addEventListener('input', () => {

@@ -569,7 +569,30 @@ body.zen-mode .zen-restore-pill {
 .mixer-subtitle {
   font-size: 0.75rem;
   color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.mixer-zone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
   margin-bottom: 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(246, 206, 134, 0.22);
+}
+
+.mixer-zone-badge {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-lantern);
+}
+
+.mixer-zone-desc {
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
 }
 
 .mixer-row {

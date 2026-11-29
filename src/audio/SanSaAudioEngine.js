@@ -1,16 +1,63 @@
 /**
- * SanSaAudioEngine — 범종·풍경종(templebell.wav 50% 구간 재생 및 60초 반복) + 계곡 여울물·산바람·산새 소리 Web Audio 합성 엔진
+ * SanSaAudioEngine — 기존 산사 기본 음향(계곡 여울물·산바람·산새) + 4개 구역(마당·차경루, 실내, 연화지, 소원등 정원) 위치 기반 음원 전환 구조
+ * - 기본 상태에서는 기존의 계곡 여울물·산바람·산새 단일 음향이 재생됩니다.
+ * - 추후 assets/audio/ 폴더에 구역별 MP3/OGG 파일을 넣고 zoneAudioUrls에 경로를 지정하면,
+ *   해당 구역 진입 시 자동으로 부드럽게 크로스페이드되며 전환됩니다.
  */
 
+import {
+  MURYANGSUJEON_CONFIG,
+  YEONHWAJI_CONFIG,
+  WISH_GARDEN_CONFIG
+} from '../config/worldConfig.js';
+
+export const AUDIO_ZONE_META = {
+  courtyard: {
+    id: 'courtyard',
+    icon: '🏞️',
+    label: '마당 · 차경루',
+    desc: '산바람과 여울 물소리 · 산새 소리'
+  },
+  indoor: {
+    id: 'indoor',
+    icon: '🏯',
+    label: '청풍명월 실내',
+    desc: '실내 구역 (추후 전용 음원 연동 가능)'
+  },
+  yeonhwaji: {
+    id: 'yeonhwaji',
+    icon: '💧',
+    label: '연화지 · 청풍교',
+    desc: '연화지 구역 (추후 전용 음원 연동 가능)'
+  },
+  wishGarden: {
+    id: 'wishGarden',
+    icon: '🏮',
+    label: '소원등 정원',
+    desc: '소원등 정원 구역 (추후 전용 음원 연동 가능)'
+  }
+};
+
+function clamp01(v) {
+  return Math.max(0, Math.min(1, v));
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
 export class SanSaAudioEngine {
-  constructor({ onBellStrike } = {}) {
+  constructor({ onBellStrike, onZoneChange } = {}) {
     this.onBellStrike = onBellStrike || null;
+    this.onZoneChange = onZoneChange || null;
 
     this.ctx = null;
     this.isPlaying = true;
     this.bellLevel = 0.50;
     this.waterLevel = 0.50;
     this.windLevel = 0.50;
+    this.ambienceLevel = 0.55;
 
     this.waterGain = null;
     this.windGain = null;
@@ -18,7 +65,36 @@ export class SanSaAudioEngine {
     this.autoBellTimer = null;
     this.birdSongTimer = null;
 
-    // 추후 경량 범종 MP3 파일 업로드 시 파일 경로(예: 'templebell.mp3')를 지정하면 자동 연동됩니다.
+    // 4개 구역 실시간 가중치 및 활성 구역 상태 (유지)
+    this.zoneWeights = {
+      courtyard: 1.0,
+      indoor: 0.0,
+      yeonhwaji: 0.0,
+      wishGarden: 0.0
+    };
+    this.activeZone = 'courtyard';
+    this._lastPosX = null;
+    this._lastPosZ = null;
+
+    // 추후 사용자가 직접 구한 구역별 음원(MP3/OGG) 경로를 넣으면 자동으로 위치 기반 크로스페이드 연동됩니다.
+    // 예: courtyard: 'assets/audio/courtyard.mp3'
+    this.zoneAudioUrls = {
+      courtyard: null,
+      indoor: null,
+      yeonhwaji: null,
+      wishGarden: null
+    };
+    this.realZoneGains = {};
+    this.realZoneSources = {};
+    this.realZoneLoaded = {
+      courtyard: false,
+      indoor: false,
+      yeonhwaji: false,
+      wishGarden: false
+    };
+    this._realAudioLoadStarted = false;
+
+    // 추후 경량 범종 MP3 파일 업로드 시 파일 경로(예: 'assets/audio/templebell.mp3')를 지정하면 자동 연동됩니다.
     // 파일이 지정되지 않은 동안에는 주기적 합성음('딩~' 소리)을 재생하지 않습니다.
     this.bellAudioUrl = null;
     this.bellRepeatIntervalSec = 60;
@@ -33,6 +109,156 @@ export class SanSaAudioEngine {
     if (this.bellAudioUrl) {
       this.initExternalBellAudio(this.bellAudioUrl);
     }
+  }
+
+  /**
+   * 추후 구역별 음원 파일을 연결할 때 사용합니다.
+   * @param {'courtyard'|'indoor'|'yeonhwaji'|'wishGarden'} zoneId
+   * @param {string|null} url
+   */
+  setZoneAudioUrl(zoneId, url) {
+    if (!(zoneId in this.zoneWeights)) return;
+    this.zoneAudioUrls[zoneId] = url || null;
+    this.realZoneLoaded[zoneId] = false;
+
+    if (this.realZoneSources[zoneId]) {
+      try {
+        this.realZoneSources[zoneId].stop();
+      } catch {}
+      delete this.realZoneSources[zoneId];
+    }
+
+    if (url && this.ctx) {
+      this.loadZoneAudioTrack(zoneId, url);
+    } else {
+      this.updateContinuousVolumes();
+    }
+  }
+
+  async loadAllZoneAudioTracks() {
+    if (this._realAudioLoadStarted || !this.ctx) return;
+    this._realAudioLoadStarted = true;
+
+    const entries = Object.entries(this.zoneAudioUrls).filter(([, url]) => Boolean(url));
+    if (entries.length === 0) return;
+
+    await Promise.allSettled(
+      entries.map(([zoneId, url]) => this.loadZoneAudioTrack(zoneId, url))
+    );
+  }
+
+  async loadZoneAudioTrack(zoneId, url) {
+    if (!this.ctx || !url) return;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const arrayBuf = await res.arrayBuffer();
+      const audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+
+      if (this.realZoneSources[zoneId]) {
+        try {
+          this.realZoneSources[zoneId].stop();
+        } catch {}
+      }
+
+      let gainNode = this.realZoneGains[zoneId];
+      if (!gainNode) {
+        gainNode = this.ctx.createGain();
+        gainNode.gain.value = 0;
+        gainNode.connect(this.masterGain);
+        this.realZoneGains[zoneId] = gainNode;
+      }
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.loop = true;
+      if (audioBuf.duration > 1.0) {
+        src.loopStart = 0.04;
+        src.loopEnd = Math.max(0.5, audioBuf.duration - 0.04);
+      }
+      src.connect(gainNode);
+      src.start(0, 0.04);
+
+      this.realZoneSources[zoneId] = src;
+      this.realZoneLoaded[zoneId] = true;
+      this.updateContinuousVolumes(0.8);
+    } catch (err) {
+      this.realZoneLoaded[zoneId] = false;
+      console.warn(`[SanSaAudioEngine] '${zoneId}' 음원 로드 실패:`, err);
+    }
+  }
+
+  /**
+   * 캐릭터의 월드 좌표 (x, z)를 받아 4개 공간의 가중치(0~1)를 계산합니다.
+   */
+  computeZoneWeights(x, z) {
+    // 1. 실내 (청풍명월 본전 내부)
+    const hall = MURYANGSUJEON_CONFIG.interior;
+    const dxHall = Math.max(hall.minX - x, 0, x - hall.maxX);
+    const dzHall = Math.max(hall.minZ - z, 0, z - hall.maxZ);
+    const distHall = Math.hypot(dxHall, dzHall);
+    const wIndoor = 1.0 - smoothstep(0.0, 2.2, distHall);
+
+    // 2. 연화지 (동쪽 연못 · 청풍교)
+    const yw = YEONHWAJI_CONFIG;
+    const dYeon = Math.hypot((x - yw.cx) / yw.rx, (z - yw.cz) / yw.rz);
+    const wYeonhwaji = 1.0 - smoothstep(1.3, 2.55, dYeon);
+
+    // 3. 소원등 정원 (서쪽 소원정 · 아치 정원)
+    const wg = WISH_GARDEN_CONFIG;
+    const dGarden = Math.hypot((x - wg.cx) / 7.5, (z - wg.cz) / 7.5);
+    const wWishGarden = 1.0 - smoothstep(1.2, 2.45, dGarden);
+
+    // 4. 마당 및 차경루 (기본 야외 공간)
+    const maxSpecial = Math.max(wIndoor, wYeonhwaji, wWishGarden);
+    const wCourtyard = clamp01(1.0 - maxSpecial);
+
+    return {
+      courtyard: wCourtyard,
+      indoor: wIndoor,
+      yeonhwaji: wYeonhwaji,
+      wishGarden: wWishGarden
+    };
+  }
+
+  /**
+   * 렌더 루프에서 플레이어 좌표 (x, z)를 전달받아 4개 구역 상태와 음향 볼륨을 갱신합니다.
+   */
+  updateListenerPosition(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+
+    if (
+      this._lastPosX !== null &&
+      Math.abs(x - this._lastPosX) < 0.08 &&
+      Math.abs(z - this._lastPosZ) < 0.08
+    ) {
+      return;
+    }
+    this._lastPosX = x;
+    this._lastPosZ = z;
+
+    const weights = this.computeZoneWeights(x, z);
+    this.zoneWeights = weights;
+
+    let nextZone = 'courtyard';
+    if (weights.indoor >= 0.48) {
+      nextZone = 'indoor';
+    } else if (weights.yeonhwaji >= 0.45 && weights.yeonhwaji >= weights.wishGarden) {
+      nextZone = 'yeonhwaji';
+    } else if (weights.wishGarden >= 0.45) {
+      nextZone = 'wishGarden';
+    }
+
+    if (nextZone !== this.activeZone) {
+      this.activeZone = nextZone;
+      this.onZoneChange?.(AUDIO_ZONE_META[nextZone], { ...weights });
+    }
+
+    this.updateContinuousVolumes(0.65);
+  }
+
+  getActiveZoneMeta() {
+    return AUDIO_ZONE_META[this.activeZone] || AUDIO_ZONE_META.courtyard;
   }
 
   initExternalBellAudio(url) {
@@ -61,10 +287,10 @@ export class SanSaAudioEngine {
         if (cur >= cutoffSec) {
           audioEl.pause();
           audioEl.currentTime = 0;
-          audioEl.volume = Math.max(0, Math.min(1, getBaseVolume()));
+          audioEl.volume = clamp01(getBaseVolume());
         } else if (cur > fadeStartSec) {
           const fadeRatio = Math.max(0, (cutoffSec - cur) / (cutoffSec - fadeStartSec));
-          audioEl.volume = Math.max(0, Math.min(1, getBaseVolume() * fadeRatio));
+          audioEl.volume = clamp01(getBaseVolume() * fadeRatio);
         }
       });
     };
@@ -84,6 +310,7 @@ export class SanSaAudioEngine {
     this.masterGain.connect(this.ctx.destination);
 
     this.setupContinuousStreams();
+    this.loadAllZoneAudioTracks();
   }
 
   createNoiseBuffer(seconds = 4, type = 'pink') {
@@ -180,6 +407,9 @@ export class SanSaAudioEngine {
 
   playMountainBirdCall() {
     if (!this.isPlaying || !this.ctx || this.ctx.state !== 'running') return;
+    // 현재 구역에 사용자 지정 음원이 로드되어 재생 중이면 합성 산새 소리를 생략
+    if (this.realZoneLoaded[this.activeZone]) return;
+
     const ambientLevel = Math.max(this.windLevel, this.waterLevel, 0.35);
     if (ambientLevel <= 0.02) return;
 
@@ -328,7 +558,7 @@ export class SanSaAudioEngine {
     const triggerBell = () => {
       if (this.bellLoopAudio) {
         this.bellLoopAudio.currentTime = 0;
-        this.bellLoopAudio.volume = Math.max(0, Math.min(1, this.bellLevel));
+        this.bellLoopAudio.volume = clamp01(this.bellLevel);
         this.bellLoopAudio
           .play()
           .then(() => {
@@ -440,23 +670,46 @@ export class SanSaAudioEngine {
     return this.isPlaying;
   }
 
-  updateContinuousVolumes() {
+  updateContinuousVolumes(timeConstant = 0.5) {
     if (this.bellLoopAudio) {
-      this.bellLoopAudio.volume = Math.max(0, Math.min(1, this.bellLevel));
+      this.bellLoopAudio.volume = clamp01(this.bellLevel);
     }
     if (this.bellOnceAudio) {
-      this.bellOnceAudio.volume = Math.max(0.25, Math.min(1, this.bellLevel));
+      this.bellOnceAudio.volume = clamp01(Math.max(0.25, this.bellLevel));
     }
 
     if (!this.ctx || !this.waterGain || !this.windGain) return;
     const now = this.ctx.currentTime;
+
     if (!this.isPlaying) {
+      Object.values(this.realZoneGains).forEach((g) => g.gain.setTargetAtTime(0, now, 0.4));
       this.waterGain.gain.setTargetAtTime(0, now, 0.4);
       this.windGain.gain.setTargetAtTime(0, now, 0.4);
       return;
     }
-    this.waterGain.gain.setTargetAtTime(this.waterLevel * 0.24, now, 0.5);
-    this.windGain.gain.setTargetAtTime(this.windLevel * 0.28, now, 0.5);
+
+    const w = this.zoneWeights;
+    let customCoverage = 0;
+
+    // 추후 구역별 MP3/OGG 음원이 지정된 구역만 해당 가중치대로 부드럽게 크로스페이드 재생
+    ['courtyard', 'indoor', 'yeonhwaji', 'wishGarden'].forEach((zoneId) => {
+      const gainNode = this.realZoneGains[zoneId];
+      if (!gainNode || !this.realZoneLoaded[zoneId]) return;
+      const weight = w[zoneId] || 0;
+      customCoverage += weight;
+      const sliderScale =
+        zoneId === 'yeonhwaji'
+          ? this.waterLevel
+          : zoneId === 'courtyard'
+            ? this.windLevel
+            : this.ambienceLevel;
+      gainNode.gain.setTargetAtTime(sliderScale * 0.90 * weight, now, timeConstant);
+    });
+
+    // 사용자 음원이 없는 구역(기본 상태: 전체 100%)은 기존의 단일 여울물·산바람·산새 음향을 그대로 유지
+    const defaultMix = clamp01(1.0 - customCoverage);
+    this.waterGain.gain.setTargetAtTime(this.waterLevel * 0.24 * defaultMix, now, timeConstant);
+    this.windGain.gain.setTargetAtTime(this.windLevel * 0.28 * defaultMix, now, timeConstant);
   }
 
   scheduleNextAutoBell() {
@@ -473,7 +726,7 @@ export class SanSaAudioEngine {
   }
 
   strikeWindBell(intensity = 0.85) {
-    const vol = Math.max(0.25, Math.min(1, intensity * Math.max(0.45, this.bellLevel)));
+    const vol = clamp01(Math.max(0.25, intensity * Math.max(0.45, this.bellLevel)));
 
     if (!this.bellLoopAudio || !this.bellOnceAudio) {
       return;

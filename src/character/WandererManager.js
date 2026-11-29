@@ -24,6 +24,7 @@ import {
 } from './WandererActor.js';
 import {
   getGroundHeightAt,
+  isPointBlocked,
   clampWalkableXZ,
   buildWalkPath,
   findNearestAnyangruCushion,
@@ -622,6 +623,107 @@ export class WandererManager {
     this.labelOverlay.spawnTapRipple(clientX, clientY);
   }
 
+  /**
+   * 자신(excludeActor)을 제외한 현재 표시 중인 다른 나그네(원격 접속자·동료 NPC·플레이어)의 원형 충돌 목록 반환
+   */
+  getOtherCharacterObstacles(excludeActor = null, radius = 0.62) {
+    const obstacles = [];
+    if (this.selfActor && this.selfActor !== excludeActor && this.selfActor.group?.visible !== false) {
+      const p = this.selfActor.group.position;
+      obstacles.push({ x: p.x, z: p.z, r: radius });
+    }
+    for (const peer of this.remotePlayers.values()) {
+      if (!peer.actor || peer.actor === excludeActor || peer.actor.group?.visible === false) continue;
+      const p = peer.actor.group.position;
+      obstacles.push({ x: p.x, z: p.z, r: radius });
+    }
+    if (this.remotePlayers.size === 0) {
+      for (const npc of this.npcWanderers) {
+        if (!npc.actor || npc.actor === excludeActor || !npc.actor.group?.visible) continue;
+        const p = npc.actor.group.position;
+        obstacles.push({ x: p.x, z: p.z, r: radius });
+      }
+    }
+    return obstacles;
+  }
+
+  /**
+   * 앞쪽 또는 근접한 다른 나그네를 크게 돌아가지 않고 바로 옆 열린 공간으로 자연스럽게 비켜 지나가도록 조향 보정
+   */
+  applyPersonAvoidanceSteering(posX, posZ, moveX, moveZ, obstacles, allowedSeats = null) {
+    if (!obstacles || obstacles.length === 0) return { x: moveX, z: moveZ };
+    const spd = Math.hypot(moveX, moveZ);
+    if (spd < 0.01) return { x: moveX, z: moveZ };
+
+    const dirX = moveX / spd;
+    const dirZ = moveZ / spd;
+    let steerX = 0;
+    let steerZ = 0;
+
+    for (const o of obstacles) {
+      const rx = posX - o.x;
+      const rz = posZ - o.z;
+      const dist = Math.hypot(rx, rz);
+      const avoidR = o.r + 0.42;
+      if (dist >= avoidR) continue;
+
+      // 내 위치 -> 상대방 방향 벡터
+      const toX = -rx;
+      const toZ = -rz;
+      const forwardProj = toX * dirX + toZ * dirZ;
+      if (forwardProj < -0.12 && dist > o.r) continue;
+
+      const t = Math.max(0, Math.min(1, (avoidR - dist) / Math.max(0.05, avoidR - o.r * 0.85)));
+      const weight = t * t;
+
+      // 진행 방향 기준 좌/우 측면 회피 벡터 산출 후 벽·기둥이 없는 열린 방향 우선 선택
+      const cross = dirX * toZ - dirZ * toX;
+      let sideSign = cross >= 0 ? 1 : -1;
+      const candAX = sideSign * dirZ;
+      const candAZ = -sideSign * dirX;
+      const probeDist = o.r + 0.14;
+      const blockedA = isPointBlocked(
+        o.x + candAX * probeDist,
+        o.z + candAZ * probeDist,
+        0.06,
+        allowedSeats
+      );
+      if (blockedA) {
+        const blockedB = isPointBlocked(
+          o.x - candAX * probeDist,
+          o.z - candAZ * probeDist,
+          0.06,
+          allowedSeats
+        );
+        if (!blockedB) {
+          sideSign = -sideSign;
+        }
+      }
+
+      const sideX = sideSign * dirZ;
+      const sideZ = -sideSign * dirX;
+
+      // 바로 옆으로 스치듯 지나가는 최소 우회(tangential) + 근접 밀어냄(radial)
+      const radX = dist > 0.001 ? rx / dist : sideX;
+      const radZ = dist > 0.001 ? rz / dist : sideZ;
+
+      steerX += (sideX * 1.05 + radX * 0.45) * spd * weight;
+      steerZ += (sideZ * 1.05 + radZ * 0.45) * spd * weight;
+    }
+
+    if (steerX === 0 && steerZ === 0) return { x: moveX, z: moveZ };
+
+    const outX = moveX + steerX;
+    const outZ = moveZ + steerZ;
+    const outLen = Math.hypot(outX, outZ);
+    if (outLen < 0.001) return { x: moveX, z: moveZ };
+
+    return {
+      x: (outX / outLen) * spd,
+      z: (outZ / outLen) * spd
+    };
+  }
+
   startJourneyToPoint(targetVec, spotId = null, toastMessage = null, meditateOnArrival = false) {
     if (!this.selfActor) return;
 
@@ -641,7 +743,13 @@ export class WandererManager {
         : meditateOnArrival && this.targetCushion
           ? this.targetCushion.index
           : null;
-    this.waypoints = buildWalkPath(this.selfActor.group.position, targetVec, allowedSeatKey);
+    const otherPeople = this.getOtherCharacterObstacles(this.selfActor);
+    this.waypoints = buildWalkPath(
+      this.selfActor.group.position,
+      targetVec,
+      allowedSeatKey,
+      otherPeople
+    );
     this.journeyFinalSpotId = spotId;
     this.pendingMeditationOnArrival = meditateOnArrival;
     this.cameraController.returnToFollow();
@@ -727,7 +835,8 @@ export class WandererManager {
 
     if (!hitPoint) return;
 
-    const clamped = clampWalkableXZ(hitPoint.x, hitPoint.z);
+    const otherPeople = this.getOtherCharacterObstacles(this.selfActor);
+    const clamped = clampWalkableXZ(hitPoint.x, hitPoint.z, null, null, null, otherPeople);
     const groundY = getGroundHeightAt(clamped.x, clamped.z);
     const finalTarget = new C_ENGINE.Vector3(clamped.x, groundY, clamped.z);
 
@@ -1354,6 +1463,8 @@ export class WandererManager {
     const forwardInput = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
     const strafeInput = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
 
+    const selfPersonObstacles = this.getOtherCharacterObstacles(this.selfActor);
+
     if (forwardInput !== 0 || strafeInput !== 0) {
       const yaw = this.cameraController.yaw;
       const fwdX = -Math.sin(yaw);
@@ -1372,10 +1483,23 @@ export class WandererManager {
       const dz = target.z - selfPos.z;
       const distSq = dx * dx + dz * dz;
 
-      if (distSq <= 0.03) {
-        selfPos.x = target.x;
-        selfPos.z = target.z;
-        selfPos.y = getGroundHeightAt(selfPos.x, selfPos.z);
+      // 최종 목적지 바로 위에 다른 사람이 서 있는 경우 맴돌지 않고 옆에서 자연스럽게 멈춤
+      const finalOccupied =
+        this.waypoints.length === 1 &&
+        !this.pendingMeditationOnArrival &&
+        !this.pendingHallMeditationOnArrival &&
+        selfPersonObstacles.some(
+          (o) =>
+            Math.hypot(target.x - o.x, target.z - o.z) < o.r * 0.92 &&
+            Math.hypot(selfPos.x - o.x, selfPos.z - o.z) <= o.r + 0.16
+        );
+
+      if (distSq <= 0.03 || finalOccupied) {
+        if (!finalOccupied) {
+          selfPos.x = target.x;
+          selfPos.z = target.z;
+          selfPos.y = getGroundHeightAt(selfPos.x, selfPos.z);
+        }
         this.waypoints.shift();
 
         if (this.waypoints.length === 0) {
@@ -1401,6 +1525,19 @@ export class WandererManager {
       }
     }
 
+    // 다른 나그네가 전방·근접에 있으면 관통하지 않고 자연스럽게 옆으로 우회 조향
+    if (moveX !== 0 || moveZ !== 0) {
+      const steered = this.applyPersonAvoidanceSteering(
+        selfPos.x,
+        selfPos.z,
+        moveX,
+        moveZ,
+        selfPersonObstacles
+      );
+      moveX = steered.x;
+      moveZ = steered.z;
+    }
+
     // 2. 위치 적분, 충돌 해소 및 보행 방향 회전
     const damp = Math.exp(-dt * 10);
     this.velocity.x = this.velocity.x * damp + moveX * (1 - damp);
@@ -1418,7 +1555,14 @@ export class WandererManager {
           : this.pendingMeditationOnArrival && this.targetCushion
             ? this.targetCushion.index
             : null;
-      const clamped = clampWalkableXZ(nextX, nextZ, prevX, prevZ, moveAllowedSeat);
+      const clamped = clampWalkableXZ(
+        nextX,
+        nextZ,
+        prevX,
+        prevZ,
+        moveAllowedSeat,
+        selfPersonObstacles
+      );
       selfPos.x = clamped.x;
       selfPos.z = clamped.z;
 
@@ -1512,15 +1656,36 @@ export class WandererManager {
 
         let npcNormSpeed = 0;
         if (dist > 0.12) {
-          const step = Math.min(dist, npc.speed * dt);
-          const nextNpcX = nPos.x + (dx / dist) * step;
-          const nextNpcZ = nPos.z + (dz / dist) * step;
-          const clampedNpc = clampWalkableXZ(nextNpcX, nextNpcZ, nPos.x, nPos.z);
+          const npcObstacles = this.getOtherCharacterObstacles(npc.actor);
+          const rawVx = (dx / dist) * npc.speed;
+          const rawVz = (dz / dist) * npc.speed;
+          const steeredNpc = this.applyPersonAvoidanceSteering(
+            nPos.x,
+            nPos.z,
+            rawVx,
+            rawVz,
+            npcObstacles
+          );
+          const stepScale = Math.min(1, dist / Math.max(0.001, npc.speed * dt));
+          const nextNpcX = nPos.x + steeredNpc.x * dt * stepScale;
+          const nextNpcZ = nPos.z + steeredNpc.z * dt * stepScale;
+          const clampedNpc = clampWalkableXZ(
+            nextNpcX,
+            nextNpcZ,
+            nPos.x,
+            nPos.z,
+            null,
+            npcObstacles
+          );
+          const movedDx = clampedNpc.x - nPos.x;
+          const movedDz = clampedNpc.z - nPos.z;
           nPos.x = clampedNpc.x;
           nPos.z = clampedNpc.z;
           nPos.y = getGroundHeightAt(nPos.x, nPos.z);
 
-          const targetYaw = Math.atan2(-dx, -dz);
+          const faceDx = Math.hypot(movedDx, movedDz) > 0.0005 ? movedDx : steeredNpc.x;
+          const faceDz = Math.hypot(movedDx, movedDz) > 0.0005 ? movedDz : steeredNpc.z;
+          const targetYaw = Math.atan2(-faceDx, -faceDz);
           const diff = Math.atan2(
             Math.sin(targetYaw - npc.actor.group.rotation.y),
             Math.cos(targetYaw - npc.actor.group.rotation.y)

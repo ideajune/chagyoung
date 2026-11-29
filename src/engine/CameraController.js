@@ -175,72 +175,18 @@ export class CameraController {
   }
 
   /**
-   * 2D 선분(캐릭터 -> 희망 카메라 좌표)이 청풍사 본전 4면 벽체를 관통하지 않도록 슬랩 교차 보정
+   * 2D 선분(캐릭터 -> 희망 카메라 좌표)과 사각 벽체 AABB의 슬랩 교차 비율(t ∈ [0, 1)) 계산
    */
-  clipRayAgainstHall(sx, sz, cx, cz) {
-    const hall = MURYANGSUJEON_CONFIG.hallCollisionBox;
-    const hallInt = MURYANGSUJEON_CONFIG.interior;
-    // 전면 열린 중앙 3칸 출입구(어칸·좌우 협칸) 폭: 문턱 출입 시 카메라가 벽에 걸려 튀지 않도록 통과 허용
-    const doorwayHalfX = 7.8;
-
-    // 1) 캐릭터가 청풍사 실내에 들어와 있을 때: 줌아웃 시에도 카메라가 4면 벽체·출입구 밖으로 절대 벗어나지 않도록 엄격히 실내 유지
-    if (
-      hallInt &&
-      sx >= hallInt.minX - 0.25 &&
-      sx <= hallInt.maxX + 0.25 &&
-      sz >= hallInt.minZ &&
-      sz <= hallInt.maxZ + 0.25
-    ) {
-      const padX = 0.65;
-      const padZ = 0.55;
-      const clampedX = Math.max(hallInt.minX + padX, Math.min(hallInt.maxX - padX, cx));
-      const clampedZ = Math.max(hallInt.minZ + padZ, Math.min(hallInt.maxZ - padZ, cz));
-      const changed = Math.abs(clampedX - cx) > 0.01 || Math.abs(clampedZ - cz) > 0.01;
-      return {
-        x: clampedX,
-        z: clampedZ,
-        blockedRatio: changed ? 0.2 : 0,
-        insideHall: true
-      };
-    }
-
-    // 2) 캐릭터가 전면 열린 출입구 문턱 바로 바깥(z ∈ [3.2, hallInt.minZ))에 있을 때:
-    //    열린 출입구 안쪽으로 들어가는 카메라 시선도 급격한 클리핑 없이 자연스럽게 통과
-    if (
-      hallInt &&
-      Math.abs(sx) <= doorwayHalfX &&
-      sz >= 3.2 &&
-      sz < hallInt.minZ &&
-      Math.abs(cx) <= doorwayHalfX
-    ) {
-      const clampedZ = Math.min(hallInt.maxZ - 0.35, cz);
-      return {
-        x: cx,
-        z: clampedZ,
-        blockedRatio: 0,
-        insideHall: cz >= hallInt.minZ
-      };
-    }
-
-    const pad = 0.50;
-    const hMinX = hall.minX - pad;
-    const hMaxX = hall.maxX + pad;
-    const hMinZ = hall.minZ - pad;
-    const hMaxZ = hall.maxZ + pad;
-
-    const dx = cx - sx;
-    const dz = cz - sz;
+  intersectRayRect2D(sx, sz, dx, dz, minX, maxX, minZ, maxZ) {
     let tMin = 0.0;
     let tMax = 1.0;
 
     if (Math.abs(dx) < 1e-6) {
-      if (sx <= hMinX || sx >= hMaxX) {
-        return { x: cx, z: cz, blockedRatio: 0 };
-      }
+      if (sx <= minX || sx >= maxX) return null;
     } else {
       const invDx = 1.0 / dx;
-      let tx1 = (hMinX - sx) * invDx;
-      let tx2 = (hMaxX - sx) * invDx;
+      let tx1 = (minX - sx) * invDx;
+      let tx2 = (maxX - sx) * invDx;
       if (tx1 > tx2) {
         const tmp = tx1;
         tx1 = tx2;
@@ -251,13 +197,11 @@ export class CameraController {
     }
 
     if (Math.abs(dz) < 1e-6) {
-      if (sz <= hMinZ || sz >= hMaxZ) {
-        return { x: cx, z: cz, blockedRatio: 0 };
-      }
+      if (sz <= minZ || sz >= maxZ) return null;
     } else {
       const invDz = 1.0 / dz;
-      let tz1 = (hMinZ - sz) * invDz;
-      let tz2 = (hMaxZ - sz) * invDz;
+      let tz1 = (minZ - sz) * invDz;
+      let tz2 = (maxZ - sz) * invDz;
       if (tz1 > tz2) {
         const tmp = tz1;
         tz1 = tz2;
@@ -268,15 +212,73 @@ export class CameraController {
     }
 
     if (tMax > tMin && tMin < 1.0 && tMax > 0.0) {
-      const safeT = Math.max(0.06, tMin * 0.96);
-      return {
-        x: sx + dx * safeT,
-        z: sz + dz * safeT,
-        blockedRatio: Math.max(0, 1.0 - safeT)
-      };
+      return tMin;
+    }
+    return null;
+  }
+
+  /**
+   * 2D 선분(캐릭터 -> 희망 카메라 좌표)이 청풍사 본전 4면 실제 벽체를 관통하지 않도록 슬랩 교차 보정
+   * - 전면 중앙 3칸 개방 출입구(x ∈ [-8.35, 8.35])는 실제 벽이 없으므로 문턱 통과 시 카메라가 튀지 않고 연속 통과
+   */
+  clipRayAgainstHall(sx, sz, cx, cz) {
+    const hall = MURYANGSUJEON_CONFIG.hallCollisionBox;
+    const hallInt = MURYANGSUJEON_CONFIG.interior;
+    const doorwayHalfX = 8.35;
+    const frontWallMaxZ = 7.25;
+
+    const wallBoxes = [
+      // 전면 좌·우 폐쇄 벽체 (중앙 3칸 출입구 x ∈ [-8.35, 8.35] 개방)
+      { minX: hall.minX, maxX: -doorwayHalfX, minZ: hall.minZ, maxZ: frontWallMaxZ },
+      { minX: doorwayHalfX, maxX: hall.maxX, minZ: hall.minZ, maxZ: frontWallMaxZ },
+      // 서·동 측면 벽체 및 북측 후면 벽체
+      { minX: hall.minX, maxX: hallInt.minX, minZ: hall.minZ, maxZ: hall.maxZ },
+      { minX: hallInt.maxX, maxX: hall.maxX, minZ: hall.minZ, maxZ: hall.maxZ },
+      { minX: hall.minX, maxX: hall.maxX, minZ: hallInt.maxZ, maxZ: hall.maxZ }
+    ];
+
+    const dx = cx - sx;
+    const dz = cz - sz;
+    const pad = 0.42;
+    let bestT = 1.0;
+
+    for (const w of wallBoxes) {
+      const pMinX = w.minX - pad;
+      const pMaxX = w.maxX + pad;
+      const pMinZ = w.minZ - pad;
+      const pMaxZ = w.maxZ + pad;
+
+      const originInPad = sx > pMinX && sx < pMaxX && sz > pMinZ && sz < pMaxZ;
+      if (!originInPad) {
+        const tHit = this.intersectRayRect2D(sx, sz, dx, dz, pMinX, pMaxX, pMinZ, pMaxZ);
+        if (tHit !== null) {
+          bestT = Math.min(bestT, Math.max(0.06, tHit * 0.96));
+        }
+      } else {
+        // 캐릭터가 벽 바로 옆(여유 패딩 내)에 있을 때는 실제 벽체 코어와 교차할 때만 클리핑
+        const tCore = this.intersectRayRect2D(sx, sz, dx, dz, w.minX, w.maxX, w.minZ, w.maxZ);
+        if (tCore !== null) {
+          bestT = Math.min(bestT, Math.max(0.06, tCore * 0.85));
+        }
+      }
     }
 
-    return { x: cx, z: cz, blockedRatio: 0 };
+    const finalX = sx + dx * bestT;
+    const finalZ = sz + dz * bestT;
+    const insideHall = Boolean(
+      hallInt &&
+        finalX >= hallInt.minX &&
+        finalX <= hallInt.maxX &&
+        finalZ >= hallInt.minZ &&
+        finalZ <= hallInt.maxZ
+    );
+
+    return {
+      x: finalX,
+      z: finalZ,
+      blockedRatio: Math.max(0, 1.0 - bestT),
+      insideHall
+    };
   }
 
   /**
@@ -410,17 +412,31 @@ export class CameraController {
     this.wallBlockedRatio = clipped.blockedRatio;
 
     const pitchSpan = 3.0 + zoomOutT * 2.2;
-    const wallReliefLift = clipped.insideHall ? 0 : this.wallBlockedRatio * zoomOutT * 1.55;
+    const hallInt = MURYANGSUJEON_CONFIG.interior;
+    const hallInteriorWeight = hallInt
+      ? this.computeSmoothRectWeight(
+          desiredCamX,
+          desiredCamZ,
+          hallInt.minX,
+          hallInt.maxX,
+          hallInt.minZ,
+          hallInt.maxZ,
+          2.0
+        )
+      : 0;
+    const wallReliefLift = (1 - hallInteriorWeight) * this.wallBlockedRatio * zoomOutT * 1.55;
     const actualCamDist = Math.hypot(desiredCamX - selfPos.x, desiredCamZ - selfPos.z);
     const hallExtraZoomHeight = Math.max(0, actualCamDist - 3.3) * 0.22;
+    const blendedZoomHeight =
+      extraZoomHeight + (hallExtraZoomHeight - extraZoomHeight) * hallInteriorWeight;
     let desiredCamY =
       selfPos.y +
       camHeightOffset +
-      (clipped.insideHall ? hallExtraZoomHeight : extraZoomHeight) +
+      blendedZoomHeight +
       wallReliefLift +
       this.pitch * pitchSpan;
-    if (clipped.insideHall) {
-      desiredCamY = Math.min(desiredCamY, 5.45);
+    if (hallInteriorWeight > 0 && desiredCamY > 5.45) {
+      desiredCamY += (5.45 - desiredCamY) * hallInteriorWeight;
     }
 
     // 1) 청풍사 겹처마·현판 하단 여유 고도 소프트 클램프 (MURYANGSUJEON_CONFIG SSOT 기준)

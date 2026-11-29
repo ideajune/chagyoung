@@ -35,11 +35,13 @@ function bootstrapApp() {
   const propsManager = new PropsManager(sceneManager, materials);
 
   // 4. 사운드스케이프 오디오 엔진, 소원 저장소 및 HUD 컨트롤러 초기화
+  let hudController = null;
   const audioEngine = new SanSaAudioEngine({
-    onBellStrike: () => propsManager.exciteWindBell()
+    onBellStrike: () => propsManager.exciteWindBell(),
+    onZoneChange: (zoneMeta) => hudController?.updateAudioZoneUI(zoneMeta)
   });
   const wishStore = new WishStore();
-  const hudController = new HudController({
+  hudController = new HudController({
     wishStore,
     propsManager,
     cameraController,
@@ -167,6 +169,10 @@ function bootstrapApp() {
   // 7. 단일 통합 렌더 루프 파이프라인 등록 및 시작
   sceneManager.onBeforeRender((elapsed, dt) => {
     wandererManager.updateFrame(elapsed, dt);
+    const playerPos = wandererManager.selfActor?.group?.position;
+    if (playerPos) {
+      audioEngine.updateListenerPosition(playerPos.x, playerPos.z);
+    }
     cameraController.update(elapsed, dt);
     buseoksaBuilder.update(elapsed, dt);
     propsManager.update(elapsed, dt);

@@ -150,7 +150,13 @@ function isOnPondBridge(pond, x, z, margin = 0) {
   return x >= b.minX && x <= b.maxX && z >= b.minZ + margin && z <= b.maxZ - margin;
 }
 
-export function isPointBlocked(x, z, extraMargin = 0, allowedSeats = null) {
+export function isPointBlocked(
+  x,
+  z,
+  extraMargin = 0,
+  allowedSeats = null,
+  dynamicCircles = null
+) {
   const { minX, maxX, minZ, maxZ } = COURTYARD_CONFIG.walkBounds.block;
   if (x < minX || x > maxX || z < minZ || z > maxZ) return true;
   if (
@@ -166,6 +172,15 @@ export function isPointBlocked(x, z, extraMargin = 0, allowedSeats = null) {
     const dx = x - c.x;
     const dz = z - c.z;
     if (dx * dx + dz * dz < r * r) return true;
+  }
+
+  if (dynamicCircles && dynamicCircles.length > 0) {
+    for (const c of dynamicCircles) {
+      const r = c.r + extraMargin;
+      const dx = x - c.x;
+      const dz = z - c.z;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
   }
 
   for (const b of obs.boxes) {
@@ -218,7 +233,15 @@ export function isPointBlocked(x, z, extraMargin = 0, allowedSeats = null) {
   return false;
 }
 
-export function hasLineOfSight(x0, z0, x1, z1, extraMargin = 0.04, allowedSeats = null) {
+export function hasLineOfSight(
+  x0,
+  z0,
+  x1,
+  z1,
+  extraMargin = 0.04,
+  allowedSeats = null,
+  dynamicCircles = null
+) {
   const dist = Math.hypot(x1 - x0, z1 - z0);
   if (dist < 0.05) return true;
   const steps = Math.max(4, Math.ceil(dist / 0.24));
@@ -226,12 +249,19 @@ export function hasLineOfSight(x0, z0, x1, z1, extraMargin = 0.04, allowedSeats 
     const t = i / steps;
     const sx = x0 + (x1 - x0) * t;
     const sz = z0 + (z1 - z0) * t;
-    if (isPointBlocked(sx, sz, extraMargin, allowedSeats)) return false;
+    if (isPointBlocked(sx, sz, extraMargin, allowedSeats, dynamicCircles)) return false;
   }
   return true;
 }
 
-export function clampWalkableXZ(x, z, prevX = null, prevZ = null, allowedSeats = null) {
+export function clampWalkableXZ(
+  x,
+  z,
+  prevX = null,
+  prevZ = null,
+  allowedSeats = null,
+  dynamicCircles = null
+) {
   const { clamp, anyangruMaxZ, anyangruHalfX } = COURTYARD_CONFIG.walkBounds;
   const { minX, maxX, minZ, maxZ } = clamp;
 
@@ -256,9 +286,133 @@ export function clampWalkableXZ(x, z, prevX = null, prevZ = null, allowedSeats =
 
   const obs = SPACE_OBSTACLES.buseoksa;
 
-  for (let iter = 0; iter < 2; iter++) {
+  // prev -> (cx, cz) 선분이 얇은 벽체 박스를 한 프레임에 관통하지 않도록 검사
+  const segmentHitsBox = (x0, z0, x1, z1, b) => {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    let tMin = 0;
+    let tMax = 1;
+    let hitAxis = null;
+
+    if (Math.abs(dx) < 1e-6) {
+      if (x0 <= b.minX || x0 >= b.maxX) return null;
+    } else {
+      const invDx = 1 / dx;
+      let tx1 = (b.minX - x0) * invDx;
+      let tx2 = (b.maxX - x0) * invDx;
+      if (tx1 > tx2) {
+        const tmp = tx1;
+        tx1 = tx2;
+        tx2 = tmp;
+      }
+      if (tx1 > tMin) {
+        tMin = tx1;
+        hitAxis = 'x';
+      }
+      tMax = Math.min(tMax, tx2);
+    }
+
+    if (Math.abs(dz) < 1e-6) {
+      if (z0 <= b.minZ || z0 >= b.maxZ) return null;
+    } else {
+      const invDz = 1 / dz;
+      let tz1 = (b.minZ - z0) * invDz;
+      let tz2 = (b.maxZ - z0) * invDz;
+      if (tz1 > tz2) {
+        const tmp = tz1;
+        tz1 = tz2;
+        tz2 = tmp;
+      }
+      if (tz1 > tMin) {
+        tMin = tz1;
+        hitAxis = 'z';
+      }
+      tMax = Math.min(tMax, tz2);
+    }
+
+    if (tMax > tMin && tMin >= 0 && tMin < 1 && tMax > 0) {
+      return hitAxis;
+    }
+    return null;
+  };
+
+  const pushOutFromCircle = (ox, oz, radius, pushPad = 0.015, fallbackDirZ = 1) => {
+    const dx = cx - ox;
+    const dz = cz - oz;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= radius * radius) return;
+    const dist = Math.sqrt(distSq);
+    if (dist > 0.0001) {
+      cx = ox + (dx / dist) * (radius + pushPad);
+      cz = oz + (dz / dist) * (radius + pushPad);
+    } else if (prevX !== null && prevZ !== null) {
+      const pdx = prevX - ox;
+      const pdz = prevZ - oz;
+      const pLen = Math.hypot(pdx, pdz) || 1;
+      cx = ox + (pdx / pLen) * (radius + 0.02);
+      cz = oz + (pdz / pLen) * (radius + 0.02);
+    } else {
+      cz = oz + fallbackDirZ * (radius + 0.02);
+    }
+  };
+
+  // 3회 반복: 앞 2회에서 동적 인물 회피 후 정적 벽·기둥 해소, 마지막 회는 정적 장애물 전용으로 벽 관통 원천 차단
+  for (let iter = 0; iter < 3; iter++) {
+    if (iter < 2 && dynamicCircles && dynamicCircles.length > 0) {
+      for (const c of dynamicCircles) {
+        pushOutFromCircle(c.x, c.z, c.r, 0.015, 1);
+      }
+    }
+
     for (const b of obs.boxes) {
-      if (cx > b.minX && cx < b.maxX && cz > b.minZ && cz < b.maxZ) {
+      const inside = cx > b.minX && cx < b.maxX && cz > b.minZ && cz < b.maxZ;
+      const prevOutside =
+        prevX !== null &&
+        prevZ !== null &&
+        !(prevX > b.minX && prevX < b.maxX && prevZ > b.minZ && prevZ < b.maxZ);
+
+      let crossedAxis = null;
+      if (!inside && prevOutside && Math.hypot(cx - prevX, cz - prevZ) > 0.04) {
+        crossedAxis = segmentHitsBox(prevX, prevZ, cx, cz, b);
+      }
+
+      if (inside || crossedAxis !== null) {
+        if (prevOutside) {
+          const hitAxis = crossedAxis ?? segmentHitsBox(prevX, prevZ, cx, cz, b);
+          if (hitAxis === 'x' && prevX <= b.minX) {
+            cx = b.minX - 0.01;
+            continue;
+          }
+          if (hitAxis === 'x' && prevX >= b.maxX) {
+            cx = b.maxX + 0.01;
+            continue;
+          }
+          if (hitAxis === 'z' && prevZ <= b.minZ) {
+            cz = b.minZ - 0.01;
+            continue;
+          }
+          if (hitAxis === 'z' && prevZ >= b.maxZ) {
+            cz = b.maxZ + 0.01;
+            continue;
+          }
+          if (prevX <= b.minX) {
+            cx = b.minX - 0.01;
+            continue;
+          }
+          if (prevX >= b.maxX) {
+            cx = b.maxX + 0.01;
+            continue;
+          }
+          if (prevZ <= b.minZ) {
+            cz = b.minZ - 0.01;
+            continue;
+          }
+          if (prevZ >= b.maxZ) {
+            cz = b.maxZ + 0.01;
+            continue;
+          }
+        }
+
         const dLeft = cx - b.minX;
         const dRight = b.maxX - cx;
         const dBottom = cz - b.minZ;
@@ -271,26 +425,6 @@ export function clampWalkableXZ(x, z, prevX = null, prevZ = null, allowedSeats =
         else cz = b.maxZ + 0.01;
       }
     }
-
-    const pushOutFromCircle = (ox, oz, radius, pushPad = 0.015, fallbackDirZ = 1) => {
-      const dx = cx - ox;
-      const dz = cz - oz;
-      const distSq = dx * dx + dz * dz;
-      if (distSq >= radius * radius) return;
-      const dist = Math.sqrt(distSq);
-      if (dist > 0.0001) {
-        cx = ox + (dx / dist) * (radius + pushPad);
-        cz = oz + (dz / dist) * (radius + pushPad);
-      } else if (prevX !== null && prevZ !== null) {
-        const pdx = prevX - ox;
-        const pdz = prevZ - oz;
-        const pLen = Math.hypot(pdx, pdz) || 1;
-        cx = ox + (pdx / pLen) * (radius + 0.02);
-        cz = oz + (pdz / pLen) * (radius + 0.02);
-      } else {
-        cz = oz + fallbackDirZ * (radius + 0.02);
-      }
-    };
 
     for (const c of obs.circles) {
       pushOutFromCircle(c.x, c.z, c.r, 0.01, -1);
@@ -341,8 +475,15 @@ export function clampWalkableXZ(x, z, prevX = null, prevZ = null, allowedSeats =
   return { x: cx, z: cz };
 }
 
-export function findObstacleFreePath(startX, startZ, goalX, goalZ, allowedSeats = null) {
-  if (hasLineOfSight(startX, startZ, goalX, goalZ, 0.05, allowedSeats)) {
+export function findObstacleFreePath(
+  startX,
+  startZ,
+  goalX,
+  goalZ,
+  allowedSeats = null,
+  dynamicCircles = null
+) {
+  if (hasLineOfSight(startX, startZ, goalX, goalZ, 0.05, allowedSeats, dynamicCircles)) {
     return [{ x: goalX, z: goalZ }];
   }
 
@@ -457,7 +598,7 @@ export function findObstacleFreePath(startX, startZ, goalX, goalZ, allowedSeats 
       if (closed.has(nKey)) continue;
 
       const wPos = toWorld(nx, nz);
-      if (nKey !== goalKey && isPointBlocked(wPos.x, wPos.z, 0.05, allowedSeats)) {
+      if (nKey !== goalKey && isPointBlocked(wPos.x, wPos.z, 0.05, allowedSeats, dynamicCircles)) {
         continue;
       }
 
@@ -465,8 +606,8 @@ export function findObstacleFreePath(startX, startZ, goalX, goalZ, allowedSeats 
         const sideA = toWorld(current.gx + dx, current.gz);
         const sideB = toWorld(current.gx, current.gz + dz);
         if (
-          isPointBlocked(sideA.x, sideA.z, 0.02, allowedSeats) ||
-          isPointBlocked(sideB.x, sideB.z, 0.02, allowedSeats)
+          isPointBlocked(sideA.x, sideA.z, 0.02, allowedSeats, dynamicCircles) ||
+          isPointBlocked(sideB.x, sideB.z, 0.02, allowedSeats, dynamicCircles)
         ) {
           continue;
         }
@@ -509,7 +650,8 @@ export function findObstacleFreePath(startX, startZ, goalX, goalZ, allowedSeats 
           rawPts[testIdx].x,
           rawPts[testIdx].z,
           0.04,
-          allowedSeats
+          allowedSeats,
+          dynamicCircles
         )
       ) {
         furthestIdx = testIdx;
@@ -523,7 +665,7 @@ export function findObstacleFreePath(startX, startZ, goalX, goalZ, allowedSeats 
   return smoothed;
 }
 
-export function buildWalkPath(startPos, endPos, targetSeat = null) {
+export function buildWalkPath(startPos, endPos, targetSeat = null, dynamicCircles = null) {
   const allowedSeats = new Set();
   if (Number.isInteger(targetSeat) || typeof targetSeat === 'string') {
     allowedSeats.add(targetSeat);
@@ -541,7 +683,14 @@ export function buildWalkPath(startPos, endPos, targetSeat = null) {
     }
   }
 
-  const clampedEnd = clampWalkableXZ(endPos.x, endPos.z, startPos.x, startPos.z, allowedSeats);
+  const clampedEnd = clampWalkableXZ(
+    endPos.x,
+    endPos.z,
+    startPos.x,
+    startPos.z,
+    allowedSeats,
+    dynamicCircles
+  );
 
   const stageTargets = [];
   const mPortal = MURYANGSUJEON_CONFIG.stepPortal;
@@ -607,7 +756,14 @@ export function buildWalkPath(startPos, endPos, targetSeat = null) {
   let curZ = startPos.z;
 
   for (const stage of stageTargets) {
-    const subPath = findObstacleFreePath(curX, curZ, stage.x, stage.z, allowedSeats);
+    const subPath = findObstacleFreePath(
+      curX,
+      curZ,
+      stage.x,
+      stage.z,
+      allowedSeats,
+      dynamicCircles
+    );
     for (const pt of subPath) {
       const y = getGroundHeightAt(pt.x, pt.z);
       points.push(new C_ENGINE.Vector3(pt.x, y, pt.z));
