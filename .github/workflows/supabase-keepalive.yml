@@ -1,0 +1,31 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # 3일마다 한국시간 낮 12시(UTC 03:00)에 실행 (Supabase 무료 플랜 7일 비활성 일시 중지 방지)
+    - cron: '0 3 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Postgres (wishes table)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://zdujkubwtgbqkjfewuvo.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'sb_publishable_OUV0-DzE9aPu9hTZotMCIw_w-LW2i5w' }}
+        run: |
+          set -euo pipefail
+          HTTP_STATUS=$(curl -sS -o /tmp/response.json -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Accept: application/json" \
+            "${SUPABASE_URL}/rest/v1/wishes?select=id&limit=1")
+
+          echo "HTTP status: ${HTTP_STATUS}"
+          if [ "${HTTP_STATUS}" -lt 200 ] || [ "${HTTP_STATUS}" -ge 300 ]; then
+            echo "Supabase keep-alive failed:"
+            cat /tmp/response.json
+            exit 1
+          fi
+
+          echo "Supabase keep-alive succeeded."
