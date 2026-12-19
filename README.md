@@ -1,4 +1,6 @@
-# 🏮 산사 View-mung — 청풍사(淸風寺) · 차경루(借景樓) 3D 힐링 웹
+# 🏮 The Forestay — 청풍사(淸風寺) · 차경루(借景樓) 3D 힐링 웹
+
+- 배포 도메인: https://theforestay.vercel.app
 
 한국 전통 산사 건축의 미학인 **차경(借景, 자연 풍경을 건축의 창과 기둥을 통해 빌려와 감상하는 기법)**을 테마로 구현한 실시간 3D WebGL 힐링 웹 애플리케이션입니다.
 별도의 번들러나 빌드 단계 없이 브라우저 네이티브 ES Modules(`<script type="module" src="src/main.js">`)로 즉시 실행됩니다.
