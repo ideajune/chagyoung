@@ -371,3 +371,42 @@ export const FELLOW_WANDERERS_PRESETS = {
     }
   ]
 };
+
+/**
+ * 차 한 잔 보태기 (Buy Me a Tea) 후원 모달 설정 (SSOT)
+ * - 실제 운영 시 kakaoPayUrl(카카오페이 송금 QR 링크) 또는 buyMeATeaUrl(Buy Me a Coffee 링크)에 URL만 채우면 즉시 새 탭 연결됩니다.
+ */
+export const TEA_SUPPORT_CONFIG = {
+  kakaoPayUrl: '',
+  buyMeATeaUrl: '',
+  defaultTierId: 'refreshment',
+  tiers: [
+    {
+      id: 'tea',
+      icon: '🍵',
+      name: '작설차 한 잔',
+      priceLabel: '1,000원',
+      usdLabel: '$1',
+      ctaText: '작설차 한 잔 보내기',
+      toastMsg: '🍵 차경루 다탁에 따뜻한 작설차 한 잔의 온기가 피어오릅니다. 고맙습니다!'
+    },
+    {
+      id: 'refreshment',
+      icon: '🍡',
+      name: '산방 다과상',
+      priceLabel: '3,000원',
+      usdLabel: '$3',
+      ctaText: '따뜻한 다과상 보내기',
+      toastMsg: '🍵 차경루에 내어주신 정갈한 다과상 덕분에 산방이 더욱 포근해집니다. 감사합니다!'
+    },
+    {
+      id: 'firewood',
+      icon: '🪵',
+      name: '달밤 장작불',
+      priceLabel: '5,000원',
+      usdLabel: '$5',
+      ctaText: '산방 장작불 보태기',
+      toastMsg: '🕯️ 보태주신 장작불로 청풍사의 밤과 서버가 든든히 밝혀집니다. 깊이 감사드립니다!'
+    }
+  ]
+};

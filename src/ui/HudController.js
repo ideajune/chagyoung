@@ -2,7 +2,7 @@
  * HudController — 상단 산방 현황 표시·음향 바, 음향 설정 믹서, 소원 연등 열람·작성 모달, 하단 3버튼 독, 호흡 명상 가이드, 풍경멍 모드 및 토스트 UI 전담 제어
  */
 
-import { SPACE_META } from '../config/constants.js';
+import { SPACE_META, TEA_SUPPORT_CONFIG } from '../config/constants.js';
 
 export class HudController {
   constructor({ wishStore, propsManager, cameraController, audioEngine }) {
@@ -16,12 +16,14 @@ export class HudController {
 
     this.activeWishId = null;
     this.selectedLanternColor = 'amber';
+    this.selectedTeaTierId = TEA_SUPPORT_CONFIG.defaultTierId || 'refreshment';
     this.breathGuideTimer = null;
     this.toastTimeout = null;
 
     this.bindAudioControls();
     this.bindWishReaderControls();
     this.bindWriteModalControls();
+    this.bindTeaSupportControls();
     this.bindZenControls();
 
     this.sync3DLanterns();
@@ -78,6 +80,10 @@ export class HudController {
 
   isWriteModalOpen() {
     return Boolean(document.getElementById('write-modal-backdrop')?.classList.contains('open'));
+  }
+
+  isTeaModalOpen() {
+    return Boolean(document.getElementById('tea-modal-backdrop')?.classList.contains('open'));
   }
 
   sync3DLanterns() {
@@ -373,6 +379,101 @@ export class HudController {
       ?.addEventListener('submit', (e) => this.handleWriteFormSubmit(e));
   }
 
+  openTeaModal() {
+    document.getElementById('sound-mixer-panel')?.classList.remove('open');
+    document.getElementById('audio-settings-btn')?.setAttribute('aria-expanded', 'false');
+
+    document.getElementById('tea-modal-backdrop')?.classList.add('open');
+    document.getElementById('tea-support-btn')?.setAttribute('aria-expanded', 'true');
+  }
+
+  closeTeaModal() {
+    document.getElementById('tea-modal-backdrop')?.classList.remove('open');
+    document.getElementById('tea-support-btn')?.setAttribute('aria-expanded', 'false');
+  }
+
+  selectTeaTier(tierId) {
+    const tier =
+      TEA_SUPPORT_CONFIG.tiers.find((item) => item.id === tierId) ||
+      TEA_SUPPORT_CONFIG.tiers[1] ||
+      TEA_SUPPORT_CONFIG.tiers[0];
+    if (!tier) return;
+
+    this.selectedTeaTierId = tier.id;
+
+    document.querySelectorAll('#tea-tier-picker .tea-tier-card').forEach((card) => {
+      const isSelected = card.dataset.tier === tier.id;
+      card.classList.toggle('selected', isSelected);
+      card.setAttribute('aria-checked', String(isSelected));
+    });
+
+    const kakaoCta = document.getElementById('kakaopay-tea-cta');
+    if (kakaoCta) kakaoCta.textContent = tier.ctaText;
+
+    const globalSub = document.getElementById('global-tea-sub');
+    if (globalSub) globalSub.textContent = `Global · Card (${tier.usdLabel})`;
+  }
+
+  handleTeaSupportAction(channel) {
+    const tier =
+      TEA_SUPPORT_CONFIG.tiers.find((item) => item.id === this.selectedTeaTierId) ||
+      TEA_SUPPORT_CONFIG.tiers[0];
+
+    const targetUrl =
+      channel === 'global'
+        ? TEA_SUPPORT_CONFIG.buyMeATeaUrl?.trim()
+        : TEA_SUPPORT_CONFIG.kakaoPayUrl?.trim();
+
+    if (targetUrl) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+
+    this.closeTeaModal();
+    this.audioEngine.strikeWindBell(0.92);
+    this.propsManager.exciteWindBell();
+    this.wandererManager?.triggerGreeting();
+
+    const suffix = targetUrl ? '' : ' (송금 링크 연결 전 프로토타입 연출)';
+    this.showToast(`${tier?.toastMsg || '🍵 따뜻한 마음을 보태주셔서 깊이 감사합니다!'}${suffix}`);
+  }
+
+  bindTeaSupportControls() {
+    this.selectTeaTier(this.selectedTeaTierId);
+
+    document.getElementById('tea-support-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.isTeaModalOpen()) {
+        this.closeTeaModal();
+      } else {
+        this.openTeaModal();
+      }
+    });
+
+    document
+      .getElementById('close-tea-modal-btn')
+      ?.addEventListener('click', () => this.closeTeaModal());
+
+    document.getElementById('tea-modal-backdrop')?.addEventListener('click', (e) => {
+      if (e.target.id === 'tea-modal-backdrop') this.closeTeaModal();
+    });
+
+    document.querySelectorAll('#tea-tier-picker .tea-tier-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        if (card.dataset.tier) {
+          this.selectTeaTier(card.dataset.tier);
+        }
+      });
+    });
+
+    document
+      .getElementById('kakaopay-tea-btn')
+      ?.addEventListener('click', () => this.handleTeaSupportAction('kakaopay'));
+
+    document
+      .getElementById('global-tea-btn')
+      ?.addEventListener('click', () => this.handleTeaSupportAction('global'));
+  }
+
   bindZenControls() {
     document
       .getElementById('zen-restore-btn')
@@ -388,6 +489,7 @@ export class HudController {
     document.body.classList.toggle('zen-mode', isZen);
     if (isZen) {
       this.closeWishReader();
+      this.closeTeaModal();
       document.getElementById('sound-mixer-panel')?.classList.remove('open');
       document.getElementById('audio-settings-btn')?.setAttribute('aria-expanded', 'false');
       this.showToast('풍경멍 모드입니다. 드래그로 3D 시선을 천천히 둘러보세요 (Esc로 복귀).');
@@ -480,6 +582,7 @@ export class HudController {
   }
 
   handleEscape() {
+    this.closeTeaModal();
     this.closeWriteModal();
     this.closeWishReader();
     document.getElementById('sound-mixer-panel')?.classList.remove('open');

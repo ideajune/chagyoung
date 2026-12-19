@@ -243,10 +243,38 @@ body.zen-mode .top-bar.hud-chrome {
   gap: 8px;
 }
 
+.tea-support-btn,
 .sound-mute-btn,
 .sound-settings-btn {
   border-color: rgba(244, 241, 234, 0.22);
   background: rgba(16, 20, 28, 0.84);
+}
+
+.tea-support-btn .tea-steam {
+  stroke: var(--accent-lantern);
+  opacity: 0.92;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+.tea-support-btn:hover {
+  border-color: rgba(245, 158, 11, 0.62);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.22);
+}
+
+.tea-support-btn:hover .tea-steam,
+.tea-support-btn[aria-expanded="true"] .tea-steam {
+  animation: tea-steam-rise 1.8s ease-in-out infinite;
+}
+
+.tea-support-btn[aria-expanded="true"] {
+  border-color: var(--accent-lantern);
+  background: rgba(28, 33, 44, 0.94);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.28);
+}
+
+@keyframes tea-steam-rise {
+  0%, 100% { transform: translateY(0); opacity: 0.78; }
+  50% { transform: translateY(-1.4px); opacity: 1; }
 }
 
 .sound-mute-btn.active-audio {
@@ -382,6 +410,7 @@ body.zen-mode .top-bar.hud-chrome {
   box-shadow: 0 0 18px rgba(245, 158, 11, 0.3);
 }
 
+.icon-btn.tea-support-btn,
 .icon-btn.sound-mute-btn,
 .icon-btn.sound-settings-btn {
   width: 42px;
@@ -974,6 +1003,265 @@ body.zen-mode .zen-restore-pill {
 }
 
 /* ==========================================================================
+   BUY ME A TEA SUPPORT MODAL (차 한 잔 보태기 다크 글래스모피즘 모달)
+   ========================================================================== */
+.tea-modal-backdrop {
+  background: rgba(5, 7, 11, 0.46);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 44;
+}
+
+.tea-support-modal {
+  position: relative;
+  width: min(400px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: linear-gradient(
+    165deg,
+    rgba(24, 27, 34, 0.86) 0%,
+    rgba(14, 17, 23, 0.92) 100%
+  );
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+  color: var(--text-primary);
+  border-radius: 26px;
+  padding: 26px 24px 22px;
+  border: 1px solid rgba(255, 244, 224, 0.18);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.72),
+    0 0 36px rgba(245, 158, 11, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  transform: translateY(16px) scale(0.97);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tea-modal-backdrop.open .tea-support-modal {
+  transform: translateY(0) scale(1);
+}
+
+.tea-modal-close-btn {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(244, 241, 234, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(244, 241, 234, 0.82);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.96rem;
+  transition: all 0.2s ease;
+}
+
+.tea-modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.tea-modal-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #fde68a;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  margin-bottom: 12px;
+}
+
+.tea-eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.9);
+}
+
+.tea-modal-title {
+  font-family: var(--font-display);
+  font-size: 1.38rem;
+  font-weight: 700;
+  color: #fffbeb;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+}
+
+.tea-modal-desc {
+  font-size: 0.87rem;
+  line-height: 1.62;
+  color: var(--text-secondary);
+  margin-bottom: 18px;
+  word-break: keep-all;
+}
+
+.tea-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tea-tier-card {
+  appearance: none;
+  border: 1px solid rgba(244, 241, 234, 0.15);
+  background: rgba(255, 255, 255, 0.045);
+  border-radius: 15px;
+  padding: 11px 6px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  transition: all 0.22s ease;
+}
+
+.tea-tier-card:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(245, 158, 11, 0.42);
+  transform: translateY(-1px);
+}
+
+.tea-tier-card.selected {
+  background: linear-gradient(160deg, rgba(245, 158, 11, 0.22), rgba(180, 83, 9, 0.16));
+  border-color: rgba(245, 158, 11, 0.78);
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.18);
+}
+
+.tea-tier-icon {
+  font-size: 1.24rem;
+  line-height: 1.1;
+  margin-bottom: 2px;
+}
+
+.tea-tier-name {
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #fffbeb;
+  white-space: nowrap;
+}
+
+.tea-tier-price {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: #fde68a;
+  opacity: 0.92;
+}
+
+.tea-pay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.kakaopay-tea-btn {
+  appearance: none;
+  width: 100%;
+  border: 1px solid rgba(255, 238, 120, 0.65);
+  border-radius: 16px;
+  padding: 15px 18px;
+  background: linear-gradient(135deg, #F8E04E 0%, #ECCB34 100%);
+  color: #191919;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 10px 26px rgba(236, 203, 52, 0.24);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.kakaopay-tea-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+  box-shadow: 0 14px 30px rgba(236, 203, 52, 0.34);
+}
+
+.kakaopay-tea-btn:active {
+  transform: translateY(0);
+}
+
+.kakaopay-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kakaopay-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #141414;
+}
+
+.kakaopay-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: rgba(20, 20, 20, 0.82);
+}
+
+.kakaopay-cta {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #141414;
+  white-space: nowrap;
+}
+
+.global-tea-btn {
+  appearance: none;
+  width: 100%;
+  border: 1px solid rgba(244, 241, 234, 0.18);
+  border-radius: 14px;
+  padding: 11px 16px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: all 0.2s ease;
+}
+
+.global-tea-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(245, 158, 11, 0.48);
+}
+
+.global-tea-sub {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.tea-modal-footer {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: rgba(244, 241, 234, 0.62);
+  word-break: keep-all;
+}
+
+/* ==========================================================================
    BREATHING MEDITATION OVERLAY
    ========================================================================== */
 .breathing-guide {
@@ -1101,10 +1389,24 @@ body.zen-mode .zen-restore-pill {
     padding: 1px 6px;
   }
 
+  .icon-btn.tea-support-btn,
   .icon-btn.sound-mute-btn,
   .icon-btn.sound-settings-btn {
     width: 38px;
     height: 38px;
+  }
+
+  .tea-support-modal {
+    padding: 22px 18px 18px;
+    border-radius: 22px;
+  }
+
+  .kakaopay-tea-btn {
+    padding: 14px 14px;
+  }
+
+  .kakaopay-label {
+    display: none;
   }
 
   /* Bottom 3-button dock on mobile */

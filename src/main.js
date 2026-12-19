@@ -157,7 +157,7 @@ function bootstrapApp() {
       onTogglePosture: () => wandererManager.togglePosture(),
       onCyclePalette: () => wandererManager.cyclePalette(),
       onEscape: () => hudController.handleEscape(),
-      canToggleZen: () => !hudController.isWriteModalOpen(),
+      canToggleZen: () => !hudController.isWriteModalOpen() && !hudController.isTeaModalOpen(),
       onToggleZen: () => hudController.toggleZenMode(),
       onDropCustomPhoto: (url) => {
         sceneManager.applyCustomPanorama(url);

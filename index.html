@@ -17,7 +17,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The Forestay" />
   <title>The Forestay</title>
-  <link rel="stylesheet" href="styles.css?v=20261121-pbr2" />
+  <link rel="stylesheet" href="styles.css?v=20261219-tea1" />
   <!-- 공식 오픈소스 Three.js r180 (MIT) Import Map -->
   <script type="importmap">
     {
@@ -60,6 +60,37 @@
       </div>
 
       <div class="top-bar-actions">
+        <!-- 차 한 잔 보태기 (Buy Me a Tea) 후원 버튼 -->
+        <button
+          class="icon-btn tea-support-btn"
+          id="tea-support-btn"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-label="차 한 잔 보태기 후원 창 열기"
+          title="차 한 잔 보태기 (Buy Me a Tea)"
+        >
+          <svg
+            class="teacup-svg-icon"
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <g class="tea-steam">
+              <path d="M9.5 8.2c0-1.1 1-1.6 1-2.7 0-.8-.5-1.3-.5-2"></path>
+              <path d="M14.2 8.2c0-1.1 1-1.6 1-2.7 0-.8-.5-1.3-.5-2"></path>
+            </g>
+            <path class="tea-bowl" d="M5 11.5h14v1a6.5 6.5 0 0 1-6.5 6.5h-1A6.5 6.5 0 0 1 5 12.5v-1Z"></path>
+            <line class="tea-saucer" x1="7.5" y1="21" x2="16.5" y2="21"></line>
+          </svg>
+        </button>
+
         <!-- 소리 켜기/끄기 버튼 (텍스트 없이 스피커 모양만 표시) -->
         <button
           class="icon-btn sound-mute-btn active-audio"
@@ -260,6 +291,66 @@
       </div>
     </div>
 
+    <!-- 8-1. Buy Me a Tea Modal (차 한 잔 보태기 후원 모달) -->
+    <div class="modal-backdrop tea-modal-backdrop" id="tea-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tea-modal-title">
+      <div class="tea-support-modal">
+        <button class="tea-modal-close-btn" id="close-tea-modal-btn" type="button" aria-label="차 한 잔 보태기 닫기">✕</button>
+
+        <div class="tea-modal-eyebrow">
+          <span class="tea-eyebrow-dot" aria-hidden="true"></span>
+          <span>BUY ME A TEA · 산방 다연(茶緣)</span>
+        </div>
+
+        <h2 class="tea-modal-title" id="tea-modal-title">차 한 잔 보태기</h2>
+        <p class="tea-modal-desc">
+          숲속 산방에 머물며 마음이 잠시 쉬어가셨나요?<br />
+          보내주시는 따뜻한 찻물은 감사히 받겠습니다. 🙇🏻
+        </p>
+
+        <div class="tea-tier-grid" id="tea-tier-picker" role="radiogroup" aria-label="찻자리 마음 선택">
+          <button type="button" class="tea-tier-card" data-tier="tea" role="radio" aria-checked="false">
+            <span class="tea-tier-icon" aria-hidden="true">🍵</span>
+            <span class="tea-tier-name">작설차 한 잔</span>
+            <span class="tea-tier-price">1,000원</span>
+          </button>
+          <button type="button" class="tea-tier-card selected" data-tier="refreshment" role="radio" aria-checked="true">
+            <span class="tea-tier-icon" aria-hidden="true">🍡</span>
+            <span class="tea-tier-name">산방 다과상</span>
+            <span class="tea-tier-price">3,000원</span>
+          </button>
+          <button type="button" class="tea-tier-card" data-tier="firewood" role="radio" aria-checked="false">
+            <span class="tea-tier-icon" aria-hidden="true">🪵</span>
+            <span class="tea-tier-name">달밤 장작불</span>
+            <span class="tea-tier-price">5,000원</span>
+          </button>
+        </div>
+
+        <div class="tea-pay-actions">
+          <button type="button" class="kakaopay-tea-btn" id="kakaopay-tea-btn">
+            <span class="kakaopay-brand">
+              <span class="kakaopay-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                  <path d="M12 4C6.48 4 2 7.52 2 11.86c0 2.8 1.87 5.26 4.68 6.64-.15.54-.97 3.48-1 3.63 0 0-.02.17.09.24.11.06.24.01.24.01.32-.04 3.7-2.44 4.28-2.85.55.08 1.12.12 1.71.12 5.52 0 10-3.52 10-7.79S17.52 4 12 4Z" />
+                </svg>
+                <strong>pay</strong>
+              </span>
+              <span class="kakaopay-label">카카오페이</span>
+            </span>
+            <span class="kakaopay-cta" id="kakaopay-tea-cta">따뜻한 다과상 보내기</span>
+          </button>
+
+          <button type="button" class="global-tea-btn" id="global-tea-btn">
+            <span>🍵 Buy Me a Tea</span>
+            <span class="global-tea-sub" id="global-tea-sub">Global · Card ($3)</span>
+          </button>
+        </div>
+
+        <p class="tea-modal-footer">
+          보태주신 찻잎은 The Forestay 서버 운영과 새로운 차경 제작에 사용됩니다. 🙏
+        </p>
+      </div>
+    </div>
+
     <!-- 9. Simplified 3-Button Bottom Floating Dock (합장하기 · 명상하기 · 소원연등달기) -->
     <nav class="bottom-dock hud-chrome" id="bottom-dock" aria-label="핵심 동작">
       <div class="dock-actions">
@@ -287,6 +378,6 @@
     <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="src/main.js?v=20261121-pbr2"></script>
+  <script type="module" src="src/main.js?v=20261219-tea1"></script>
 </body>
 </html>
