@@ -622,7 +622,7 @@ export class HudController {
     }
 
     if (isActive && textEl) {
-      // 호흡 오브 CSS 애니메이션(10초 주기: 4초 들숨 / 2초 멈춤 / 4초 날숨)을 0초 지점에서 정확히 재시작
+      // 호흡 오브 CSS 애니메이션(14초 주기: 5.5초 들숨 / 3초 멈춤 / 5.5초 날숨)을 0초 지점에서 정확히 재시작
       if (orbEl) {
         orbEl.style.animation = 'none';
         void orbEl.offsetWidth;
@@ -630,12 +630,12 @@ export class HudController {
       }
 
       const phases = [
-        { label: '코끝으로 산사의 맑은 공기를 천천히 들이마십니다', durationSec: 4 },
-        { label: '가슴 가득 고요함을 잠시 머금어 봅니다', durationSec: 2 },
-        { label: '어깨의 긴장을 내려놓으며 길게 내쉽니다', durationSec: 4 }
+        { label: '코끝으로 산사의 맑은 공기를 천천히 들이마십니다', durationSec: 5.5 },
+        { label: '가슴 가득 고요함을 잠시 머금어 봅니다', durationSec: 3 },
+        { label: '어깨의 긴장을 내려놓으며 길게 내쉽니다', durationSec: 5.5 }
       ];
-      const cycleDurationSec = phases.reduce((sum, p) => sum + p.durationSec, 0); // 10초
-      const maxCycles = 2; // 총 20초 (2회 사이클)
+      const cycleDurationSec = phases.reduce((sum, p) => sum + p.durationSec, 0); // 14초
+      const maxCycles = 2; // 총 28초 (2회 사이클)
       const totalDurationMs = cycleDurationSec * maxCycles * 1000;
       const startTime = performance.now();
       let lastRenderedText = '';
@@ -651,18 +651,23 @@ export class HudController {
         const inCycleSec = (elapsedMs * 0.001) % cycleDurationSec;
         let acc = 0;
         let activePhase = phases[phases.length - 1];
-        let phaseRemainingSec = 1;
+        let phaseRemainingLabel = '1';
 
         for (const phase of phases) {
           if (inCycleSec < acc + phase.durationSec) {
             activePhase = phase;
-            phaseRemainingSec = Math.max(1, Math.ceil(acc + phase.durationSec - inCycleSec));
+            const remaining = Math.max(0.01, acc + phase.durationSec - inCycleSec);
+            if (!Number.isInteger(phase.durationSec) && remaining > Math.floor(phase.durationSec)) {
+              phaseRemainingLabel = String(phase.durationSec);
+            } else {
+              phaseRemainingLabel = String(Math.max(1, Math.ceil(remaining)));
+            }
             break;
           }
           acc += phase.durationSec;
         }
 
-        const nextText = `${activePhase.label} (${phaseRemainingSec}초)`;
+        const nextText = `${activePhase.label} (${phaseRemainingLabel}초)`;
         if (nextText !== lastRenderedText) {
           textEl.textContent = nextText;
           lastRenderedText = nextText;

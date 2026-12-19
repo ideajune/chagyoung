@@ -1510,7 +1510,7 @@ body.zen-mode .zen-restore-pill {
 }
 
 .breathing-guide.active .breath-orb {
-  animation: breath-cycle 10s ease-in-out infinite;
+  animation: breath-cycle 14s ease-in-out infinite;
 }
 
 .breath-text {
@@ -1523,8 +1523,8 @@ body.zen-mode .zen-restore-pill {
 
 @keyframes breath-cycle {
   0%, 100% { transform: scale(0.72); opacity: 0.55; }
-  40% { transform: scale(1.36); opacity: 0.95; }
-  60% { transform: scale(1.36); opacity: 0.95; }
+  39.29% { transform: scale(1.36); opacity: 0.95; }
+  60.71% { transform: scale(1.36); opacity: 0.95; }
 }
 
 /* ==========================================================================
