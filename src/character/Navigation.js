@@ -636,7 +636,13 @@ export function findObstacleFreePath(
     const gx = k % cols;
     rawPts.push(toWorld(gx, gz));
   }
-  rawPts.push({ x: goalX, z: goalZ });
+  const lastPt = rawPts[rawPts.length - 1];
+  if (
+    bestKey === goalKey &&
+    hasLineOfSight(lastPt.x, lastPt.z, goalX, goalZ, 0.02, allowedSeats, dynamicCircles)
+  ) {
+    rawPts.push({ x: goalX, z: goalZ });
+  }
 
   const smoothed = [];
   let anchorIdx = 0;
@@ -686,8 +692,8 @@ export function buildWalkPath(startPos, endPos, targetSeat = null, dynamicCircle
   const clampedEnd = clampWalkableXZ(
     endPos.x,
     endPos.z,
-    startPos.x,
-    startPos.z,
+    null,
+    null,
     allowedSeats,
     dynamicCircles
   );

@@ -1570,8 +1570,22 @@ export class WandererManager {
 
       if (distSq <= 0.03 || finalOccupied) {
         if (!finalOccupied) {
-          selfPos.x = target.x;
-          selfPos.z = target.z;
+          const snapAllowedSeat =
+            this.pendingHallMeditationOnArrival && this.targetHallCushion
+              ? `hall:${this.targetHallCushion.index}`
+              : this.pendingMeditationOnArrival && this.targetCushion
+                ? this.targetCushion.index
+                : null;
+          const snapped = clampWalkableXZ(
+            target.x,
+            target.z,
+            selfPos.x,
+            selfPos.z,
+            snapAllowedSeat,
+            selfPersonObstacles
+          );
+          selfPos.x = snapped.x;
+          selfPos.z = snapped.z;
           selfPos.y = getGroundHeightAt(selfPos.x, selfPos.z);
         }
         this.waypoints.shift();
