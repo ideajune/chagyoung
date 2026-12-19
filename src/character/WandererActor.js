@@ -12,71 +12,73 @@ let sharedBundleGeos = null;
 
 function getSharedHatGeometries() {
   if (sharedHatGeos) return sharedHatGeos;
-  // 시안 1과 동일한 부드러운 원뿔형 삿갓 (꼭지 라운드 처리 + 우아한 곡선)
+  // 심플하고 단정한 원뿔형 삿갓 (3등신 얼굴에 어울리는 균형 잡힌 챙)
   const profilePoints = [
-    new C_ENGINE.Vector2(0.001, 0.258),
-    new C_ENGINE.Vector2(0.018, 0.252),
-    new C_ENGINE.Vector2(0.055, 0.228),
-    new C_ENGINE.Vector2(0.150, 0.162),
-    new C_ENGINE.Vector2(0.268, 0.082),
-    new C_ENGINE.Vector2(0.368, 0.015),
-    new C_ENGINE.Vector2(0.418, -0.012)
+    new C_ENGINE.Vector2(0.001, 0.242),
+    new C_ENGINE.Vector2(0.020, 0.236),
+    new C_ENGINE.Vector2(0.062, 0.212),
+    new C_ENGINE.Vector2(0.160, 0.150),
+    new C_ENGINE.Vector2(0.280, 0.075),
+    new C_ENGINE.Vector2(0.382, 0.014),
+    new C_ENGINE.Vector2(0.436, -0.010)
   ];
   sharedHatGeos = {
-    coneGeo: new C_ENGINE.LatheGeometry(profilePoints, 40),
-    rimHoopGeo: new C_ENGINE.TorusGeometry(0.415, 0.015, 10, 44),
-    chinArcGeo: new C_ENGINE.TorusGeometry(0.198, 0.011, 8, 30, Math.PI * 1.06),
-    bowKnotGeo: new C_ENGINE.SphereGeometry(0.021, 10, 8),
-    bowLoopGeo: new C_ENGINE.CapsuleGeometry(0.013, 0.022, 4, 8),
-    bowTailGeo: new C_ENGINE.CapsuleGeometry(0.009, 0.048, 4, 6)
+    coneGeo: new C_ENGINE.LatheGeometry(profilePoints, 32),
+    rimHoopGeo: new C_ENGINE.TorusGeometry(0.434, 0.014, 8, 36),
+    chinArcGeo: new C_ENGINE.TorusGeometry(0.244, 0.010, 8, 28, Math.PI * 1.02),
+    bowKnotGeo: new C_ENGINE.SphereGeometry(0.019, 10, 8),
+    bowLoopGeo: new C_ENGINE.CapsuleGeometry(0.011, 0.020, 4, 6),
+    bowTailGeo: new C_ENGINE.CapsuleGeometry(0.008, 0.038, 4, 6)
   };
   return sharedHatGeos;
 }
 
 function getSharedBundleGeometries() {
   if (sharedBundleGeos) return sharedBundleGeos;
-  // 시안 1의 통통한 복주머니형 크림색 괴나리봇짐 + 상단 매듭 리본 + 청자 표주박 & 끈
+  // 등에 아담하게 밀착되는 복주머니형 괴나리봇짐 + 청자 표주박
   const sackPts = [
-    new C_ENGINE.Vector2(0.001, -0.158),
-    new C_ENGINE.Vector2(0.118, -0.150),
-    new C_ENGINE.Vector2(0.178, -0.086),
-    new C_ENGINE.Vector2(0.186, 0.005),
-    new C_ENGINE.Vector2(0.148, 0.086),
-    new C_ENGINE.Vector2(0.068, 0.138),
-    new C_ENGINE.Vector2(0.044, 0.156),
-    new C_ENGINE.Vector2(0.080, 0.194),
-    new C_ENGINE.Vector2(0.022, 0.200)
+    new C_ENGINE.Vector2(0.001, -0.145),
+    new C_ENGINE.Vector2(0.108, -0.138),
+    new C_ENGINE.Vector2(0.164, -0.078),
+    new C_ENGINE.Vector2(0.172, 0.005),
+    new C_ENGINE.Vector2(0.136, 0.078),
+    new C_ENGINE.Vector2(0.062, 0.126),
+    new C_ENGINE.Vector2(0.040, 0.142),
+    new C_ENGINE.Vector2(0.072, 0.176),
+    new C_ENGINE.Vector2(0.020, 0.182)
   ];
   const strapCurveL = new C_ENGINE.CatmullRomCurve3([
-    new C_ENGINE.Vector3(-0.042, 0.145, 0.235),
-    new C_ENGINE.Vector3(-0.118, 0.192, 0.155),
-    new C_ENGINE.Vector3(-0.148, 0.140, 0.025),
-    new C_ENGINE.Vector3(-0.135, 0.030, 0.015),
-    new C_ENGINE.Vector3(-0.098, -0.085, 0.155)
+    new C_ENGINE.Vector3(-0.038, 0.155, 0.190),
+    new C_ENGINE.Vector3(-0.106, 0.226, 0.105),
+    new C_ENGINE.Vector3(-0.132, 0.212, -0.028),
+    new C_ENGINE.Vector3(-0.136, 0.110, -0.042),
+    new C_ENGINE.Vector3(-0.122, 0.005, 0.055),
+    new C_ENGINE.Vector3(-0.086, -0.055, 0.145)
   ]);
   const strapCurveR = new C_ENGINE.CatmullRomCurve3([
-    new C_ENGINE.Vector3(0.042, 0.145, 0.235),
-    new C_ENGINE.Vector3(0.118, 0.192, 0.155),
-    new C_ENGINE.Vector3(0.148, 0.140, 0.025),
-    new C_ENGINE.Vector3(0.135, 0.030, 0.015),
-    new C_ENGINE.Vector3(0.098, -0.085, 0.155)
+    new C_ENGINE.Vector3(0.038, 0.155, 0.190),
+    new C_ENGINE.Vector3(0.106, 0.226, 0.105),
+    new C_ENGINE.Vector3(0.132, 0.212, -0.028),
+    new C_ENGINE.Vector3(0.136, 0.110, -0.042),
+    new C_ENGINE.Vector3(0.122, 0.005, 0.055),
+    new C_ENGINE.Vector3(0.086, -0.055, 0.145)
   ]);
   const gourdCordCurve = new C_ENGINE.CatmullRomCurve3([
-    new C_ENGINE.Vector3(0.125, -0.020, 0.235),
-    new C_ENGINE.Vector3(0.152, -0.045, 0.228),
-    new C_ENGINE.Vector3(0.165, -0.084, 0.215)
+    new C_ENGINE.Vector3(0.112, 0.010, 0.190),
+    new C_ENGINE.Vector3(0.134, -0.018, 0.184),
+    new C_ENGINE.Vector3(0.144, -0.052, 0.175)
   ]);
   sharedBundleGeos = {
-    sackGeo: new C_ENGINE.LatheGeometry(sackPts, 24),
-    neckTieGeo: new C_ENGINE.TorusGeometry(0.048, 0.012, 8, 18),
-    knotEarGeo: new C_ENGINE.CapsuleGeometry(0.018, 0.036, 4, 8),
-    strapLGeo: new C_ENGINE.TubeGeometry(strapCurveL, 16, 0.013, 6, false),
-    strapRGeo: new C_ENGINE.TubeGeometry(strapCurveR, 16, 0.013, 6, false),
-    gourdLowerGeo: new C_ENGINE.SphereGeometry(0.060, 16, 14),
-    gourdUpperGeo: new C_ENGINE.SphereGeometry(0.037, 14, 12),
-    gourdWaistTieGeo: new C_ENGINE.TorusGeometry(0.028, 0.006, 6, 14),
+    sackGeo: new C_ENGINE.LatheGeometry(sackPts, 20),
+    neckTieGeo: new C_ENGINE.TorusGeometry(0.044, 0.011, 6, 16),
+    knotEarGeo: new C_ENGINE.CapsuleGeometry(0.016, 0.032, 4, 6),
+    strapLGeo: new C_ENGINE.TubeGeometry(strapCurveL, 14, 0.011, 6, false),
+    strapRGeo: new C_ENGINE.TubeGeometry(strapCurveR, 14, 0.011, 6, false),
+    gourdLowerGeo: new C_ENGINE.SphereGeometry(0.052, 14, 12),
+    gourdUpperGeo: new C_ENGINE.SphereGeometry(0.032, 12, 10),
+    gourdWaistTieGeo: new C_ENGINE.TorusGeometry(0.024, 0.005, 6, 12),
     gourdCordGeo: new C_ENGINE.TubeGeometry(gourdCordCurve, 8, 0.005, 6, false),
-    gourdCorkGeo: new C_ENGINE.CylinderGeometry(0.010, 0.012, 0.024, 10)
+    gourdCorkGeo: new C_ENGINE.CylinderGeometry(0.009, 0.011, 0.020, 8)
   };
   return sharedBundleGeos;
 }
@@ -231,24 +233,24 @@ export function createSatgatHatMesh(palette, castShadow = true) {
   });
 
   const chinArc = new C_ENGINE.Mesh(geos.chinArcGeo, strapMat);
-  chinArc.rotation.z = Math.PI * 0.97;
-  chinArc.rotation.x = 0.24;
-  chinArc.position.set(0, -0.055, -0.052);
+  chinArc.rotation.z = Math.PI * 0.99;
+  chinArc.rotation.x = 0.12;
+  chinArc.position.set(0, -0.052, -0.032);
   hatGroup.add(chinArc);
 
   const chinKnot = new C_ENGINE.Mesh(geos.bowKnotGeo, strapMat);
-  chinKnot.position.set(0, -0.250, -0.095);
+  chinKnot.position.set(0, -0.296, -0.062);
   hatGroup.add(chinKnot);
 
   [-1, 1].forEach((side) => {
     const loop = new C_ENGINE.Mesh(geos.bowLoopGeo, strapMat);
-    loop.position.set(side * 0.026, -0.252, -0.098);
+    loop.position.set(side * 0.024, -0.298, -0.065);
     loop.rotation.z = side * 1.18;
     loop.scale.set(1.0, 1.0, 0.72);
     hatGroup.add(loop);
 
     const tail = new C_ENGINE.Mesh(geos.bowTailGeo, strapMat);
-    tail.position.set(side * 0.020, -0.282, -0.102);
+    tail.position.set(side * 0.018, -0.324, -0.068);
     tail.rotation.z = side * 0.34;
     hatGroup.add(tail);
   });
@@ -302,23 +304,23 @@ export function createTravelerBackBundleMesh(palette, castShadow = true) {
     roughness: 0.84
   });
 
-  // 통통한 복주머니형 괴나리봇짐 본체 (등 뒤 중앙)
+  // 통통하고 아담한 괴나리봇짐 본체 (등 상단에 밀착되어 좌선 시에도 방석과 겹치지 않음)
   const sackMesh = new C_ENGINE.Mesh(geos.sackGeo, clothMat);
-  sackMesh.position.set(0, -0.02, 0.245);
-  sackMesh.scale.set(1.06, 0.96, 0.86);
+  sackMesh.position.set(0, 0.032, 0.192);
+  sackMesh.scale.set(0.96, 0.92, 0.80);
   sackMesh.castShadow = castShadow;
   sackMesh.receiveShadow = castShadow;
   bundleGroup.add(sackMesh);
 
-  // 봇짐 목 묶음 매듭 + 시안 후면의 귀여운 상단 천 리본 귀 2개
+  // 봇짐 목 묶음 매듭 + 귀여운 상단 천 리본 귀 2개
   const neckTie = new C_ENGINE.Mesh(geos.neckTieGeo, strapMat);
   neckTie.rotation.x = Math.PI * 0.5;
-  neckTie.position.set(0, 0.132, 0.245);
+  neckTie.position.set(0, 0.158, 0.192);
   bundleGroup.add(neckTie);
 
   [-1, 1].forEach((side) => {
     const knotEar = new C_ENGINE.Mesh(geos.knotEarGeo, strapMat);
-    knotEar.position.set(side * 0.036, 0.158, 0.245);
+    knotEar.position.set(side * 0.032, 0.182, 0.192);
     knotEar.rotation.z = -side * 0.88;
     knotEar.rotation.x = 0.15;
     bundleGroup.add(knotEar);
@@ -329,26 +331,26 @@ export function createTravelerBackBundleMesh(palette, castShadow = true) {
   const strapR = new C_ENGINE.Mesh(geos.strapRGeo, strapMat);
   bundleGroup.add(strapL, strapR);
 
-  // 우측 하단에 매달린 영롱한 청자 호리병(표주박) + 허리 묶음 끈 + 봇짐 연결 끈
+  // 우측 하단에 매달린 청자 호리병(표주박)
   const gourdLower = new C_ENGINE.Mesh(geos.gourdLowerGeo, gourdMat);
-  gourdLower.position.set(0.165, -0.125, 0.215);
+  gourdLower.position.set(0.144, -0.088, 0.175);
   gourdLower.castShadow = castShadow;
   bundleGroup.add(gourdLower);
 
   const gourdUpper = new C_ENGINE.Mesh(geos.gourdUpperGeo, gourdMat);
-  gourdUpper.position.set(0.165, -0.052, 0.215);
+  gourdUpper.position.set(0.144, -0.024, 0.175);
   bundleGroup.add(gourdUpper);
 
   const gourdWaistTie = new C_ENGINE.Mesh(geos.gourdWaistTieGeo, cordMat);
   gourdWaistTie.rotation.x = Math.PI * 0.5;
-  gourdWaistTie.position.set(0.165, -0.084, 0.215);
+  gourdWaistTie.position.set(0.144, -0.052, 0.175);
   bundleGroup.add(gourdWaistTie);
 
   const gourdCord = new C_ENGINE.Mesh(geos.gourdCordGeo, cordMat);
   bundleGroup.add(gourdCord);
 
   const gourdCork = new C_ENGINE.Mesh(geos.gourdCorkGeo, corkMat);
-  gourdCork.position.set(0.165, -0.014, 0.215);
+  gourdCork.position.set(0.144, 0.010, 0.175);
   bundleGroup.add(gourdCork);
 
   bundleGroup.userData.clothMat = clothMat;
@@ -382,6 +384,9 @@ export function applyWandererPalette(actor, palette) {
       if (mName.includes('sleeve_inner') || oName.includes('sleeve_in')) {
         mat.color.setHex(palette.outerRobe).multiplyScalar(0.56);
         mat.roughness = 0.94;
+      } else if (oName.includes('lapel') || oName.includes('back_collar')) {
+        mat.color.setHex(palette.outerRobe).multiplyScalar(0.90);
+        mat.roughness = 0.86;
       } else if (mName.includes('saffron') || oName.includes('saffron')) {
         mat.color.setHex(palette.outerRobe);
         mat.roughness = 0.86;
@@ -430,9 +435,9 @@ export function equipWandererActor(actor, palette, isSelf = false, initialMode =
     if (oldHat) headBone.remove(oldHat);
 
     const satgat = createSatgatHatMesh(palette, isSelf);
-    // 시안 1과 동일하게 이마 위까지 쏙 눌러쓴 자연스러운 밀착 위치
-    satgat.position.set(0, 0.245, 0.008);
-    satgat.rotation.x = -0.04;
+    // 평온한 얼굴 표정이 잘 보이도록 이마 위로 살짝 젖혀 쓴 자연스러운 위치 (+X 회전이 뒤로 젖힘)
+    satgat.position.set(0, 0.258, 0.016);
+    satgat.rotation.x = 0.09;
 
     const satgatTopAnchor = new C_ENGINE.Object3D();
     satgatTopAnchor.name = 'SatgatTopAnchor';

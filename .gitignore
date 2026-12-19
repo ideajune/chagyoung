@@ -4,6 +4,8 @@ node_modules/
 dist/
 server/data/
 *.log
+.env
+.env.*
 .DS_Store
 Thumbs.db
 
@@ -25,3 +27,6 @@ sansa-view/
 
 # Local backup of reference images & personal memos
 mymy/
+
+# API 키 메모 (커밋 금지)
+api key*.txt

@@ -1,180 +1,104 @@
 /**
- * MonkLoader — 확정 시안(character-concept-1-wanderer.jpg) 고품질 자체 제작 「풍류 어린 선비 / 산사 나그네」
- * - 100% 무료·자체 코드·상용 안전 (외부 GLB 0%, 약 5,200 삼각형 경량 60fps)
- * - 린넨 패브릭 직조 컬러+범프맵 + 3D 입체 이목구비(눈썹·반달 눈·미소) + 3D 5:5 가르마 앞머리·뒷머리
- * - 우임 전통 한복 깃·동정 + 앞트임 도포 자락(두께 헴라인) + 곡선 옷고름·황금 세조대
- * - 부드러운 한복 배래 소매(속마감 포함) + 통통한 5지 클레이 손 + 대님 바지·버선·고무신
+ * MonkLoader — 심플하고 깔끔한 클레이 조형 「산사 나그네」 절차적 3D 캐릭터
+ * - 외부 GLB 0KB · 무료 · 상용 안전 · 경량(~13,500 삼각형)
+ * - 매끄러운 무광 도자기·클레이 질감 + 3등신 힐링 비율 + 선명한 동정·깃·세조대
+ * - 자연스러운 서기 · 산책 보행 · 좌선 명상(양반다리·선정인) · 합장 인사 애니메이션
  */
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 let sharedFaceTexture = null;
-let sharedLinenTextures = null;
 let sharedGeos = null;
-
-function getSharedLinenTextures() {
-  if (sharedLinenTextures) return sharedLinenTextures;
-  const size = 256;
-
-  // 1) Color canvas: 부드러운 한복 면·린넨 직조 결
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = size;
-  colorCanvas.height = size;
-  const cCtx = colorCanvas.getContext('2d');
-
-  cCtx.fillStyle = '#f7f5f0';
-  cCtx.fillRect(0, 0, size, size);
-
-  for (let y = 0; y < size; y += 3) {
-    const shade = (y % 6 === 0) ? 'rgba(132, 120, 102, 0.068)' : 'rgba(255, 255, 255, 0.09)';
-    cCtx.fillStyle = shade;
-    cCtx.fillRect(0, y, size, 1.5);
-  }
-  for (let x = 0; x < size; x += 3) {
-    const shade = (x % 6 === 0) ? 'rgba(124, 112, 95, 0.058)' : 'rgba(255, 255, 255, 0.07)';
-    cCtx.fillStyle = shade;
-    cCtx.fillRect(x, 0, 1.5, size);
-  }
-  // 미세한 자연 직물 결 변화
-  for (let i = 0; i < 420; i++) {
-    const rx = (i * 73) % size;
-    const ry = (i * 137) % size;
-    cCtx.fillStyle = i % 2 === 0 ? 'rgba(110, 98, 82, 0.045)' : 'rgba(255, 252, 245, 0.05)';
-    cCtx.fillRect(rx, ry, 4, 1.5);
-  }
-
-  const map = new THREE.CanvasTexture(colorCanvas);
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(4, 4);
-  map.colorSpace = THREE.SRGBColorSpace;
-
-  // 2) Bump canvas: 미세 직조 요철
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bCtx = bumpCanvas.getContext('2d');
-
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
-  for (let y = 0; y < size; y += 4) {
-    bCtx.fillStyle = (y % 8 === 0) ? '#989898' : '#6c6c6c';
-    bCtx.fillRect(0, y, size, 2);
-  }
-  for (let x = 0; x < size; x += 4) {
-    bCtx.fillStyle = (x % 8 === 0) ? 'rgba(190,190,190,0.45)' : 'rgba(85,85,85,0.45)';
-    bCtx.fillRect(x, 0, 2, size);
-  }
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(4, 4);
-
-  sharedLinenTextures = { map, bumpMap };
-  return sharedLinenTextures;
-}
 
 function getSharedFaceTexture() {
   if (sharedFaceTexture) return sharedFaceTexture;
 
-  const w = 2048;
-  const h = 1024;
+  const w = 1024;
+  const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // 1. 시안 1의 포근한 복숭아빛 점토 피부 바탕 + 아래턱 미세 음영
+  // 1) 포근하고 매끈한 복숭아빛 클레이 피부 톤
   const skinGrad = ctx.createLinearGradient(0, 0, 0, h);
-  skinGrad.addColorStop(0, '#fbe5d5');
-  skinGrad.addColorStop(0.66, '#f8dcc9');
-  skinGrad.addColorStop(0.90, '#f0cbb3');
-  skinGrad.addColorStop(1, '#e6bda3');
+  skinGrad.addColorStop(0.0, '#fde9da');
+  skinGrad.addColorStop(0.65, '#fae0cd');
+  skinGrad.addColorStop(0.92, '#f2cfb8');
+  skinGrad.addColorStop(1.0, '#e9c1a7');
   ctx.fillStyle = skinGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // headMesh.rotation.y = Math.PI/2 → u = 0.5 (cx = 1024)가 정면(-Z)
-  // 구면 좌표 정밀 매핑: y_px/h = acos((y - 0.178) / 0.1899) / PI
+  // headMesh.rotation.y = Math.PI * 0.5 → u = 0.5 (cx = 512)가 정면(-Z), u = 0.25/0.75가 좌/우 귀
   const cx = w * 0.5;
 
-  // 2. 상단·뒤통수 짙은 먹갈색 머리카락 바탕 (3D 입체 앞머리·뒷머리 메쉬와 자연스럽게 연결)
-  ctx.fillStyle = '#291f1a';
-  ctx.fillRect(0, 0, w, h * 0.29);
-  ctx.fillRect(0, h * 0.27, w * 0.34, h * 0.45);
-  ctx.fillRect(w * 0.66, h * 0.27, w * 0.34, h * 0.45);
+  // 2) 단정한 5:5 가르마 먹갈색 머리카락 (텍스처 곡선으로 관자놀이까지 매끈하게 처리하여 폴리곤 톱니 방지)
+  ctx.fillStyle = '#2a201b';
+  ctx.fillRect(0, 0, w, h * 0.28);
+  // 뒤통수 및 귀 뒤 영역
+  ctx.fillRect(0, h * 0.26, w * 0.265, h * 0.50);
+  ctx.fillRect(w * 0.735, h * 0.26, w * 0.265, h * 0.50);
 
-  // 정면 이마 둥근 5:5 가르마 곡선
-  ctx.fillStyle = '#fbe5d5';
+  // 좌·우 관자놀이를 감싸는 부드러운 5:5 가르마 헤어라인
   ctx.beginPath();
-  ctx.moveTo(cx, h * 0.17);
-  ctx.quadraticCurveTo(cx - 116, h * 0.34, cx - 248, h * 0.40);
-  ctx.lineTo(cx - 248, h * 0.58);
-  ctx.lineTo(cx + 248, h * 0.58);
-  ctx.lineTo(cx + 248, h * 0.40);
-  ctx.quadraticCurveTo(cx + 116, h * 0.34, cx, h * 0.17);
+  ctx.moveTo(w * 0.25, h * 0.24);
+  ctx.lineTo(w * 0.75, h * 0.24);
+  ctx.lineTo(w * 0.75, h * 0.56);
+  ctx.bezierCurveTo(cx + 215, h * 0.54, cx + 188, h * 0.39, cx + 135, h * 0.33);
+  ctx.bezierCurveTo(cx + 80, h * 0.27, cx + 28, h * 0.25, cx, h * 0.215);
+  ctx.bezierCurveTo(cx - 28, h * 0.25, cx - 80, h * 0.27, cx - 135, h * 0.33);
+  ctx.bezierCurveTo(cx - 188, h * 0.39, cx - 215, h * 0.54, w * 0.25, h * 0.56);
   ctx.closePath();
   ctx.fill();
 
-  // 3. 시안 1의 따뜻하고 넓은 복숭아빛 볼 홍조 (y ≈ 0.138 → h * 0.568)
+  // 3) 은은한 복숭아빛 볼 발그레 (양 볼)
   for (const sign of [-1, 1]) {
-    const bx = cx + sign * 150;
-    const by = h * 0.568;
-    const grad = ctx.createRadialGradient(bx, by, 10, bx, by, 96);
-    grad.addColorStop(0, 'rgba(234, 122, 110, 0.50)');
-    grad.addColorStop(0.45, 'rgba(238, 146, 132, 0.26)');
-    grad.addColorStop(0.8, 'rgba(240, 168, 152, 0.07)');
-    grad.addColorStop(1, 'rgba(240, 168, 152, 0.0)');
+    const bx = cx + sign * 84;
+    const by = h * 0.575;
+    const grad = ctx.createRadialGradient(bx, by, 4, bx, by, 50);
+    grad.addColorStop(0, 'rgba(238, 128, 114, 0.44)');
+    grad.addColorStop(0.5, 'rgba(240, 150, 136, 0.20)');
+    grad.addColorStop(1, 'rgba(240, 150, 136, 0.0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(bx, by, 96, 0, Math.PI * 2);
+    ctx.arc(bx, by, 50, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 4. 3D 입체 코(y = 0.148) 바로 아래 부드러운 그림자·혈색 (정면에서도 코 입체감이 또렷하게 보이도록)
-  const noseShadowGrad = ctx.createRadialGradient(cx, h * 0.568, 4, cx, h * 0.568, 34);
-  noseShadowGrad.addColorStop(0, 'rgba(186, 118, 94, 0.34)');
-  noseShadowGrad.addColorStop(0.55, 'rgba(210, 142, 118, 0.14)');
-  noseShadowGrad.addColorStop(1, 'rgba(210, 142, 118, 0.0)');
-  ctx.fillStyle = noseShadowGrad;
-  ctx.beginPath();
-  ctx.ellipse(cx, h * 0.568, 34, 20, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 5. 시안 1과 동일한 단정하고 온화한 눈썹 (y ≈ 0.206 → h * 0.453)
-  ctx.strokeStyle = '#3f2b22';
-  ctx.lineWidth = 14;
+  // 4) 온화하고 깔끔한 눈썹
+  ctx.strokeStyle = '#3b2921';
+  ctx.lineWidth = 7.5;
   ctx.lineCap = 'round';
   for (const sign of [-1, 1]) {
-    const ex = cx + sign * 96;
-    const ey = h * 0.456;
+    const ex = cx + sign * 54;
+    const ey = h * 0.442;
     ctx.beginPath();
-    ctx.moveTo(ex - 36, ey + 4);
-    ctx.quadraticCurveTo(ex, ey - 10, ex + 36, ey + 4);
+    ctx.moveTo(ex - 18, ey + 2);
+    ctx.quadraticCurveTo(ex, ey - 6, ex + 18, ey + 2);
     ctx.stroke();
   }
 
-  // 6. 시안 1의 평온하게 감은 완만한 반달 눈 (y ≈ 0.172 → h * 0.510, 과한 U자 대신 단정한 완만 곡선)
-  ctx.strokeStyle = '#291b15';
-  ctx.lineWidth = 17;
+  // 5) 평온하게 감은 반달 미소 눈
+  ctx.strokeStyle = '#261914';
+  ctx.lineWidth = 9.5;
   ctx.lineCap = 'round';
   for (const sign of [-1, 1]) {
-    const ex = cx + sign * 96;
-    const ey = h * 0.510;
+    const ex = cx + sign * 54;
+    const ey = h * 0.505;
     ctx.beginPath();
-    ctx.moveTo(ex - 40, ey - 6);
-    ctx.quadraticCurveTo(ex, ey + 18, ex + 40, ey - 6);
+    ctx.moveTo(ex - 21, ey - 2);
+    ctx.quadraticCurveTo(ex, ey + 10, ex + 21, ey - 2);
     ctx.stroke();
   }
 
-  // 7. 시안 1의 작고 온화한 미소 (y ≈ 0.114 → h * 0.608)
-  ctx.strokeStyle = '#9c5848';
-  ctx.lineWidth = 12;
+  // 6) 잔잔하고 따뜻한 입꼬리 미소
+  ctx.strokeStyle = '#965445';
+  ctx.lineWidth = 7;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(cx - 32, h * 0.602);
-  ctx.quadraticCurveTo(cx, h * 0.624, cx + 32, h * 0.602);
+  ctx.moveTo(cx - 18, h * 0.612);
+  ctx.quadraticCurveTo(cx, h * 0.636, cx + 18, h * 0.612);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -184,13 +108,13 @@ function getSharedFaceTexture() {
   return tex;
 }
 
-function makeCurvedRibbonGeo(points, width, thickness, segments = 14) {
+function makeFlatRibbonGeo(points, width, thickness, segments = 12) {
   const curve = new THREE.CatmullRomCurve3(points);
   const tube = new THREE.TubeGeometry(curve, segments, width * 0.5, 6, false);
-  // Z축 두께를 납작하게 눌러 천 리본 단면 생성
   const pos = tube.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const pt = curve.getPointAt(Math.min(1, Math.max(0, Math.floor(i / 7) / segments)));
+    const t = Math.min(1, Math.max(0, Math.floor(i / 7) / segments));
+    const pt = curve.getPointAt(t);
     const dz = pos.getZ(i) - pt.z;
     pos.setZ(i, pt.z + dz * (thickness / width));
   }
@@ -198,213 +122,257 @@ function makeCurvedRibbonGeo(points, width, thickness, segments = 14) {
   return tube;
 }
 
+/**
+ * 앞트임이 매끄럽게 라운딩된 일체형 도포 하의 자락 (속자락·무릎 관통 방지 여유 확보)
+ */
+function buildOpenCoatSkirtGeo() {
+  const profile = [
+    { y: 0.155, r: 0.168, zs: 0.89 },
+    { y: 0.050, r: 0.188, zs: 0.92 },
+    { y: -0.090, r: 0.214, zs: 0.95 },
+    { y: -0.230, r: 0.240, zs: 0.97 },
+    { y: -0.345, r: 0.258, zs: 0.98 },
+    { y: -0.360, r: 0.252, zs: 0.98 }
+  ];
+  const thick = 0.013;
+  const startAngle = 0.23;
+  const endAngle = Math.PI * 2 - 0.23;
+  const arcSegs = 32;
+  const rows = profile.length;
+
+  const ringCount = (arcSegs + 1) * 2;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let rIdx = 0; rIdx < rows; rIdx++) {
+    const { y, r, zs } = profile[rIdx];
+    const v = rIdx / (rows - 1);
+    const rOut = r;
+    const rIn = Math.max(0.04, r - thick);
+
+    for (let i = 0; i <= arcSegs; i++) {
+      const u = i / arcSegs;
+      const th = startAngle + (endAngle - startAngle) * u;
+      positions.push(Math.sin(th) * rOut, y, -Math.cos(th) * rOut * zs);
+      uvs.push(u, v);
+    }
+    for (let i = 0; i <= arcSegs; i++) {
+      const u = i / arcSegs;
+      const th = endAngle - (endAngle - startAngle) * u;
+      positions.push(Math.sin(th) * rIn, y, -Math.cos(th) * rIn * zs);
+      uvs.push(u, v);
+    }
+  }
+
+  for (let rIdx = 0; rIdx < rows - 1; rIdx++) {
+    const rowA = rIdx * ringCount;
+    const rowB = (rIdx + 1) * ringCount;
+    for (let i = 0; i < ringCount; i++) {
+      const next = (i + 1) % ringCount;
+      const a = rowA + i;
+      const b = rowA + next;
+      const c = rowB + next;
+      const d = rowB + i;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  const lastRow = (rows - 1) * ringCount;
+  for (let i = 0; i < arcSegs; i++) {
+    const outA = lastRow + i;
+    const outB = lastRow + i + 1;
+    const inA = lastRow + (ringCount - 1 - i);
+    const inB = lastRow + (ringCount - 2 - i);
+    indices.push(outA, inA, outB, outB, inA, inB);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * 2관절(어깨-팔꿈치-손 또는 골반-무릎-발) 목표 좌표로 정확한 상부 관절 Quaternion과 하부 굽힘각을 계산
+ * @param {THREE.Vector3} rootPos  상부 관절 위치
+ * @param {THREE.Vector3} midPos   중간 관절(팔꿈치/무릎) 위치
+ * @param {THREE.Vector3} endPos   말단(손/발) 위치
+ * @param {number} hingeSign       +1: 팔꿈치(+Rx가 앞으로 굽힘), -1: 무릎(-Rx가 뒤로 굽힘)
+ */
+function solveTwoBonePose(rootPos, midPos, endPos, hingeSign) {
+  const dU = midPos.clone().sub(rootPos).normalize();
+  const dL = endPos.clone().sub(midPos).normalize();
+  const bendAngle = Math.acos(THREE.MathUtils.clamp(dU.dot(dL), -0.999, 0.999));
+  const bendRx = hingeSign * bendAngle;
+
+  // Rx(bendRx) * (0, -1, 0) = (0, -cos(bendRx), -sin(bendRx)) = cos(bendAngle)*dU - sin(bendRx)*zAxis
+  // 따라서 zAxis = (cos(bendAngle)*dU - dL) / sin(bendRx)
+  const zU = dU.clone().multiplyScalar(Math.cos(bendAngle)).sub(dL).divideScalar(Math.sin(bendRx)).normalize();
+  const yU = dU.clone().negate();
+  const xU = new THREE.Vector3().crossVectors(yU, zU).normalize();
+  zU.crossVectors(xU, yU).normalize();
+
+  const quat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xU, yU, zU));
+  return { quat, bendRx };
+}
+
 function getSharedGeometries() {
   if (sharedGeos) return sharedGeos;
 
-  // 1) 닫힌 상의 도포 (어깨에서 허리까지 포근하고 매끄러운 실루엣)
+  // 1) 매끄럽게 떨어지는 상의 도포
   const upperBodicePts = [
-    new THREE.Vector2(0.184, 0.10),
-    new THREE.Vector2(0.193, 0.185),
-    new THREE.Vector2(0.203, 0.275),
-    new THREE.Vector2(0.178, 0.342),
-    new THREE.Vector2(0.120, 0.376),
-    new THREE.Vector2(0.070, 0.386)
+    new THREE.Vector2(0.165, -0.055),
+    new THREE.Vector2(0.171, 0.045),
+    new THREE.Vector2(0.168, 0.135),
+    new THREE.Vector2(0.146, 0.200),
+    new THREE.Vector2(0.102, 0.238),
+    new THREE.Vector2(0.062, 0.254)
   ];
+  const upperBodiceGeo = new THREE.LatheGeometry(upperBodicePts, 26);
+  upperBodiceGeo.scale(1.0, 1.0, 0.88);
 
-  // 2) 허리 아래 크림색 속옷(안쪽 치마) — 시안의 포근한 A라인
+  // 2) 허리 아래 크림색 속자락 (겉자락 안쪽 면보다 2cm 안쪽으로 들여 톱니 겹침 완전 차단)
   const innerSkirtPts = [
-    new THREE.Vector2(0.01, -0.375),
-    new THREE.Vector2(0.214, -0.365),
-    new THREE.Vector2(0.210, -0.25),
-    new THREE.Vector2(0.198, -0.11),
-    new THREE.Vector2(0.185, 0.03),
-    new THREE.Vector2(0.180, 0.13)
+    new THREE.Vector2(0.001, -0.330),
+    new THREE.Vector2(0.204, -0.325),
+    new THREE.Vector2(0.190, -0.210),
+    new THREE.Vector2(0.170, -0.070),
+    new THREE.Vector2(0.148, 0.060),
+    new THREE.Vector2(0.138, 0.155)
   ];
+  const innerSkirtGeo = new THREE.LatheGeometry(innerSkirtPts, 24);
+  innerSkirtGeo.scale(1.0, 1.0, 0.88);
 
-  // 3) 허리 아래 앞트임 연옥빛 도포 자락 (시안처럼 은은하게 퍼지는 A라인 + 밑단 말림)
-  const lowerSkirtPts = [
-    new THREE.Vector2(0.258, -0.468),
-    new THREE.Vector2(0.270, -0.452),
-    new THREE.Vector2(0.264, -0.34),
-    new THREE.Vector2(0.240, -0.17),
-    new THREE.Vector2(0.210, 0.01),
-    new THREE.Vector2(0.193, 0.135)
+  // 3) 일체형 앞트임 도포 겉자락
+  const lowerSkirtGeo = buildOpenCoatSkirtGeo();
+
+  // 4) 한복 V자 흰 동정 & 겉깃
+  const collarBackCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.072, 0.248, -0.045),
+    new THREE.Vector3(-0.078, 0.246, 0.038),
+    new THREE.Vector3(0.0, 0.246, 0.074),
+    new THREE.Vector3(0.078, 0.246, 0.038),
+    new THREE.Vector3(0.072, 0.248, -0.045)
+  ]);
+  const backCollarGeo = new THREE.TubeGeometry(collarBackCurve, 14, 0.015, 6, false);
+
+  const collarLCurve = [
+    new THREE.Vector3(-0.068, 0.248, -0.048),
+    new THREE.Vector3(-0.056, 0.205, -0.126),
+    new THREE.Vector3(-0.026, 0.156, -0.152),
+    new THREE.Vector3(0.008, 0.116, -0.159)
   ];
-  const lowerSkirtGeo = new THREE.LatheGeometry(lowerSkirtPts, 32, Math.PI * 0.15, Math.PI * 1.70);
+  const collarRCurve = [
+    new THREE.Vector3(0.068, 0.248, -0.048),
+    new THREE.Vector3(0.056, 0.205, -0.126),
+    new THREE.Vector3(0.026, 0.156, -0.150),
+    new THREE.Vector3(-0.004, 0.120, -0.156)
+  ];
+  const collarLGeo = makeFlatRibbonGeo(collarLCurve, 0.026, 0.012, 10);
+  const collarRGeo = makeFlatRibbonGeo(collarRCurve, 0.026, 0.012, 10);
 
-  // 도포 밑단 둥근 헴라인(앞트임 제외 구간)
-  const skirtHemArcGeo = new THREE.TorusGeometry(0.265, 0.013, 8, 32, Math.PI * 1.70);
+  const lapelLCurve = [
+    new THREE.Vector3(-0.082, 0.242, -0.052),
+    new THREE.Vector3(-0.072, 0.194, -0.134),
+    new THREE.Vector3(-0.034, 0.138, -0.157),
+    new THREE.Vector3(0.028, 0.084, -0.161)
+  ];
+  const lapelRCurve = [
+    new THREE.Vector3(0.082, 0.242, -0.052),
+    new THREE.Vector3(0.072, 0.194, -0.134),
+    new THREE.Vector3(0.034, 0.140, -0.154),
+    new THREE.Vector3(-0.020, 0.090, -0.157)
+  ];
+  const lapelLGeo = makeFlatRibbonGeo(lapelLCurve, 0.032, 0.013, 10);
+  const lapelRGeo = makeFlatRibbonGeo(lapelRCurve, 0.032, 0.013, 10);
 
-  // 도포 앞트임 양옆 세로 테두리 (천 두께감)
-  const coatEdgeGeo = new THREE.CapsuleGeometry(0.013, 0.56, 6, 8);
+  // 5) 심플하고 단정한 세조대(황금빛 허리띠)
+  const sashBandGeo = new THREE.TorusGeometry(0.173, 0.016, 8, 28);
+  sashBandGeo.scale(1.0, 0.90, 0.78);
 
-  // 4) 한복 목둘레 깃 & 흰 동정 (곡선 Tube 기반)
-  const neckCollarCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.078, 0.292, -0.055),
-    new THREE.Vector3(-0.088, 0.286, 0.045),
-    new THREE.Vector3(0.0, 0.285, 0.095),
-    new THREE.Vector3(0.088, 0.286, 0.045),
-    new THREE.Vector3(0.078, 0.292, -0.055)
-  ]);
-  const backCollarGeo = new THREE.TubeGeometry(neckCollarCurve, 18, 0.022, 8, false);
-
-  // 앞 V자 우임 옷깃 (좌측 깃이 오른쪽 위로 자연스럽게 겹쳐짐)
-  const lapelLCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.078, 0.292, -0.055),
-    new THREE.Vector3(-0.072, 0.245, -0.145),
-    new THREE.Vector3(-0.025, 0.180, -0.186),
-    new THREE.Vector3(0.036, 0.125, -0.196)
-  ]);
-  const lapelRCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.078, 0.292, -0.055),
-    new THREE.Vector3(0.072, 0.245, -0.145),
-    new THREE.Vector3(0.024, 0.182, -0.182),
-    new THREE.Vector3(-0.028, 0.132, -0.189)
-  ]);
-  const lapelLGeo = makeCurvedRibbonGeo(lapelLCurve.getPoints(6), 0.046, 0.020, 14);
-  const lapelRGeo = makeCurvedRibbonGeo(lapelRCurve.getPoints(6), 0.046, 0.020, 14);
-
-  // 흰 동정 (깃 안쪽을 따라 V자로 깔끔하게 빛나는 흰 테두리)
-  const collarLCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.068, 0.296, -0.055),
-    new THREE.Vector3(-0.058, 0.252, -0.138),
-    new THREE.Vector3(-0.008, 0.196, -0.180)
-  ]);
-  const collarRCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.068, 0.296, -0.055),
-    new THREE.Vector3(0.058, 0.252, -0.138),
-    new THREE.Vector3(0.008, 0.196, -0.176)
-  ]);
-  const collarLGeo = makeCurvedRibbonGeo(collarLCurve.getPoints(5), 0.030, 0.016, 12);
-  const collarRGeo = makeCurvedRibbonGeo(collarRCurve.getPoints(5), 0.030, 0.016, 12);
-
-  // 5) 곡선 옷고름 자락 & 황금 허리띠(세조대)
-  const goreumTail1Geo = makeCurvedRibbonGeo([
+  const sashTail1Geo = makeFlatRibbonGeo([
     new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(-0.014, -0.13, -0.016),
-    new THREE.Vector3(-0.022, -0.27, -0.024),
-    new THREE.Vector3(-0.028, -0.40, -0.018)
-  ], 0.044, 0.014, 12);
+    new THREE.Vector3(0.005, -0.08, -0.014),
+    new THREE.Vector3(0.010, -0.17, -0.026),
+    new THREE.Vector3(0.012, -0.25, -0.034)
+  ], 0.028, 0.010, 8);
 
-  const goreumTail2Geo = makeCurvedRibbonGeo([
+  const sashTail2Geo = makeFlatRibbonGeo([
     new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.008, -0.11, -0.012),
-    new THREE.Vector3(0.012, -0.23, -0.018),
-    new THREE.Vector3(0.010, -0.34, -0.012)
-  ], 0.038, 0.013, 10);
+    new THREE.Vector3(0.020, -0.07, -0.012),
+    new THREE.Vector3(0.032, -0.15, -0.023),
+    new THREE.Vector3(0.038, -0.21, -0.030)
+  ], 0.025, 0.010, 8);
 
-  // 납작한 천 허리띠 (세조대)
-  const sashBandGeo = new THREE.TorusGeometry(0.196, 0.021, 10, 36);
-  sashBandGeo.scale(1.0, 1.0, 0.72); // 수직으로 눌려 납작한 천 띠 느낌
-
-  const sashTail1Geo = makeCurvedRibbonGeo([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.006, -0.11, -0.016),
-    new THREE.Vector3(0.015, -0.22, -0.022),
-    new THREE.Vector3(0.022, -0.33, -0.016)
-  ], 0.040, 0.014, 10);
-
-  const sashTail2Geo = makeCurvedRibbonGeo([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.020, -0.09, -0.012),
-    new THREE.Vector3(0.034, -0.19, -0.016),
-    new THREE.Vector3(0.042, -0.27, -0.010)
-  ], 0.036, 0.013, 10);
-
-  // 6) 3D 입체 5:5 가르마 앞머리 가닥 (좌측 기준, 우측은 X 미러)
-  const hairStrandCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.008, 0.345, -0.125),
-    new THREE.Vector3(-0.072, 0.305, -0.158),
-    new THREE.Vector3(-0.145, 0.245, -0.132),
-    new THREE.Vector3(-0.192, 0.180, -0.055),
-    new THREE.Vector3(-0.188, 0.135, 0.025)
-  ]);
-  const hairStrandLGeo = new THREE.TubeGeometry(hairStrandCurve, 14, 0.036, 8, false);
-  const hairStrandRCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.008, 0.345, -0.125),
-    new THREE.Vector3(0.072, 0.305, -0.158),
-    new THREE.Vector3(0.145, 0.245, -0.132),
-    new THREE.Vector3(0.192, 0.180, -0.055),
-    new THREE.Vector3(0.188, 0.135, 0.025)
-  ]);
-  const hairStrandRGeo = new THREE.TubeGeometry(hairStrandRCurve, 14, 0.036, 8, false);
-
-  // 7) 둥글고 풍성한 한복 배래 소매 (Lathe로 자연스러운 종 곡선 성형)
+  // 6) 매끄러운 일체형 한복 배래 소매
   const upperSleevePts = [
-    new THREE.Vector2(0.095, -0.24),
-    new THREE.Vector2(0.090, -0.15),
-    new THREE.Vector2(0.082, -0.06),
-    new THREE.Vector2(0.076, 0.0)
+    new THREE.Vector2(0.074, -0.170),
+    new THREE.Vector2(0.068, -0.105),
+    new THREE.Vector2(0.061, -0.045),
+    new THREE.Vector2(0.055, 0.0)
   ];
-  const upperSleeveGeo = new THREE.LatheGeometry(upperSleevePts, 18);
+  const upperSleeveGeo = new THREE.LatheGeometry(upperSleevePts, 16);
 
   const foreSleevePts = [
-    new THREE.Vector2(0.118, -0.228),
-    new THREE.Vector2(0.116, -0.16),
-    new THREE.Vector2(0.106, -0.08),
-    new THREE.Vector2(0.093, 0.0)
+    new THREE.Vector2(0.094, -0.185),
+    new THREE.Vector2(0.091, -0.125),
+    new THREE.Vector2(0.083, -0.055),
+    new THREE.Vector2(0.072, 0.0)
   ];
-  const foreSleeveGeo = new THREE.LatheGeometry(foreSleevePts, 18);
+  const foreSleeveGeo = new THREE.LatheGeometry(foreSleevePts, 16);
 
-  // 8) 통통한 한복 바지 (시안의 항아리 바지 + 발목 대님 주름)
+  // 7) 통통하고 심플한 한복 항아리 바지
   const trouserPts = [
-    new THREE.Vector2(0.044, -0.252),
-    new THREE.Vector2(0.068, -0.232),
-    new THREE.Vector2(0.098, -0.185),
-    new THREE.Vector2(0.108, -0.110),
-    new THREE.Vector2(0.098, -0.025),
-    new THREE.Vector2(0.084, 0.03)
+    new THREE.Vector2(0.041, -0.215),
+    new THREE.Vector2(0.063, -0.190),
+    new THREE.Vector2(0.082, -0.140),
+    new THREE.Vector2(0.086, -0.075),
+    new THREE.Vector2(0.078, -0.015),
+    new THREE.Vector2(0.070, 0.020)
   ];
-  const shinGeo = new THREE.LatheGeometry(trouserPts, 18);
+  const shinGeo = new THREE.LatheGeometry(trouserPts, 14);
 
-  const thighGeo = new THREE.CylinderGeometry(0.092, 0.088, 0.24, 14);
-  thighGeo.translate(0, -0.12, 0);
+  const thighGeo = new THREE.CylinderGeometry(0.074, 0.072, 0.21, 12);
+  thighGeo.translate(0, -0.105, 0);
 
   sharedGeos = {
-    headGeo: new THREE.SphereGeometry(0.202, 32, 24),
-    noseGeo: new THREE.SphereGeometry(0.024, 14, 10),
-    earGeo: new THREE.SphereGeometry(0.043, 12, 10),
-    earInnerGeo: new THREE.SphereGeometry(0.025, 10, 8),
-    hairBackGeo: new THREE.SphereGeometry(0.207, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.72),
-    hairNapeGeo: new THREE.SphereGeometry(0.128, 16, 12),
-    hairStrandLGeo,
-    hairStrandRGeo,
-    neckGeo: new THREE.CylinderGeometry(0.062, 0.078, 0.095, 14),
-    upperBodiceGeo: new THREE.LatheGeometry(upperBodicePts, 30),
-    innerSkirtGeo: new THREE.LatheGeometry(innerSkirtPts, 26),
+    headGeo: new THREE.SphereGeometry(0.228, 28, 22),
+    noseGeo: new THREE.SphereGeometry(0.020, 12, 10),
+    earGeo: new THREE.SphereGeometry(0.038, 10, 8),
+    // 뒷머리 캡은 귀 뒤쪽만 부드럽게 감싸 정면 볼에 톱니 자국이 절대 생기지 않도록 설계
+    hairBackGeo: new THREE.SphereGeometry(0.231, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    hairNapeGeo: new THREE.SphereGeometry(0.124, 14, 10),
+    neckGeo: new THREE.CylinderGeometry(0.056, 0.068, 0.08, 12),
+    upperBodiceGeo,
+    innerSkirtGeo,
     lowerSkirtGeo,
-    skirtHemArcGeo,
-    coatEdgeGeo,
     backCollarGeo,
     lapelLGeo,
     lapelRGeo,
     collarLGeo,
     collarRGeo,
-    goreumKnotGeo: new THREE.SphereGeometry(0.032, 12, 10),
-    goreumLoopGeo: new RoundedBoxGeometry(0.088, 0.042, 0.024, 3, 0.011),
-    goreumTail1Geo,
-    goreumTail2Geo,
     sashBandGeo,
-    sashKnotGeo: new RoundedBoxGeometry(0.048, 0.052, 0.034, 3, 0.012),
+    sashKnotGeo: new RoundedBoxGeometry(0.038, 0.040, 0.026, 2, 0.010),
     sashTail1Geo,
     sashTail2Geo,
-    shoulderCapGeo: new THREE.SphereGeometry(0.092, 16, 12),
-    elbowCapGeo: new THREE.SphereGeometry(0.095, 14, 10),
-    sleeveRimGeo: new THREE.TorusGeometry(0.114, 0.011, 8, 22),
-    sleeveInnerCapGeo: new THREE.CircleGeometry(0.110, 18),
+    shoulderJointGeo: new THREE.SphereGeometry(0.055, 12, 10),
+    elbowJointGeo: new THREE.SphereGeometry(0.070, 12, 10),
+    sleeveRimGeo: new THREE.TorusGeometry(0.090, 0.008, 6, 18),
+    sleeveInnerCapGeo: new THREE.CircleGeometry(0.086, 16),
     upperSleeveGeo,
     foreSleeveGeo,
-    palmGeo: new THREE.SphereGeometry(0.048, 14, 12),
-    thumbGeo: new THREE.CapsuleGeometry(0.013, 0.022, 4, 6),
-    fingerGeo: new THREE.CapsuleGeometry(0.0105, 0.026, 4, 6),
+    palmGeo: new THREE.SphereGeometry(0.044, 14, 12),
+    thumbGeo: new THREE.SphereGeometry(0.017, 10, 8),
+    hipPelvisGeo: new THREE.SphereGeometry(0.130, 14, 10),
     thighGeo,
+    kneeJointGeo: new THREE.SphereGeometry(0.070, 10, 8),
     shinGeo,
-    daenimGeo: new THREE.TorusGeometry(0.050, 0.011, 8, 16),
-    sockGeo: new THREE.CylinderGeometry(0.045, 0.049, 0.09, 14),
-    shoeGeo: new THREE.SphereGeometry(0.068, 16, 12),
-    shoeTipGeo: new THREE.SphereGeometry(0.038, 12, 10),
-    shoeCollarGeo: new THREE.TorusGeometry(0.048, 0.008, 6, 16),
-    soleGeo: new THREE.CylinderGeometry(0.066, 0.068, 0.018, 16)
+    sockGeo: new THREE.CylinderGeometry(0.039, 0.042, 0.072, 12),
+    shoeGeo: new THREE.SphereGeometry(0.057, 14, 10),
+    soleGeo: new THREE.CylinderGeometry(0.055, 0.057, 0.014, 14)
   };
   return sharedGeos;
 }
@@ -416,99 +384,83 @@ export function createMonk(options = {}) {
 
   const geos = getSharedGeometries();
   const faceTex = getSharedFaceTexture();
-  const linen = getSharedLinenTextures();
 
-  // 시안 1의 부드러운 무광 패브릭-점토 PBR 재질 (린넨 컬러 + 범프맵 적용)
   const outerRobeMat = new THREE.MeshStandardMaterial({
     name: 'saffron_outer_robe',
-    map: linen.map,
-    bumpMap: linen.bumpMap,
-    bumpScale: 0.006,
     color: 0x99af96,
-    roughness: 0.88,
-    metalness: 0.01,
-    side: THREE.DoubleSide
+    roughness: 0.86,
+    metalness: 0.01
+  });
+  const lapelMat = new THREE.MeshStandardMaterial({
+    name: 'saffron_outer_robe',
+    color: 0x8ea48b,
+    roughness: 0.86,
+    metalness: 0.01
   });
   const sleeveInnerMat = new THREE.MeshStandardMaterial({
     name: 'saffron_sleeve_inner',
     color: 0x5c6d5a,
-    roughness: 0.94,
+    roughness: 0.95,
     metalness: 0.0
   });
   const innerRobeMat = new THREE.MeshStandardMaterial({
     name: 'sage_inner_robe',
-    map: linen.map,
-    bumpMap: linen.bumpMap,
-    bumpScale: 0.005,
-    color: 0xe8dcc6,
+    color: 0xeee3cf,
     roughness: 0.88,
     metalness: 0.01
   });
   const trousersMat = new THREE.MeshStandardMaterial({
     name: 'trouser_fabric',
-    map: linen.map,
-    bumpMap: linen.bumpMap,
-    bumpScale: 0.006,
-    color: 0xcab99f,
+    color: 0xd0bfa6,
     roughness: 0.90,
     metalness: 0.01
   });
   const collarMat = new THREE.MeshStandardMaterial({
     name: 'rice_collar',
-    map: linen.map,
-    color: 0xf6f0e4,
-    roughness: 0.85,
+    color: 0xfaf6ee,
+    roughness: 0.82,
     metalness: 0.01
   });
   const sashMat = new THREE.MeshStandardMaterial({
     name: 'amber_waist_sash',
-    map: linen.map,
-    bumpMap: linen.bumpMap,
-    bumpScale: 0.005,
-    color: 0xc89543,
+    color: 0xd09c49,
     roughness: 0.78,
     metalness: 0.02
   });
   const shoeMat = new THREE.MeshStandardMaterial({
     name: 'cotton_shoe',
-    color: 0xede5d6,
+    color: 0xf0e9dc,
     roughness: 0.84,
     metalness: 0.01
   });
   const soleMat = new THREE.MeshStandardMaterial({
     name: 'sole_tan',
-    color: 0x9b886e,
+    color: 0x9e8b70,
     roughness: 0.90,
     metalness: 0.01
   });
   const skinMat = new THREE.MeshStandardMaterial({
     name: 'warm_peach_skin',
-    color: 0xf8ddcb,
-    roughness: 0.72,
+    color: 0xfbe1cf,
+    roughness: 0.74,
     metalness: 0.01
   });
   const noseMat = new THREE.MeshStandardMaterial({
     name: 'warm_peach_nose',
-    color: 0xf2cab5,
-    roughness: 0.68,
-    metalness: 0.01
-  });
-  const earInnerMat = new THREE.MeshStandardMaterial({
-    name: 'ear_inner_shade',
-    color: 0xe6baa2,
-    roughness: 0.78,
+    color: 0xf4cbb5,
+    roughness: 0.70,
     metalness: 0.01
   });
   const faceMat = new THREE.MeshStandardMaterial({
     name: 'serene_wanderer_face',
     map: faceTex,
-    roughness: 0.70,
+    roughness: 0.74,
     metalness: 0.01
   });
   const hairMat = new THREE.MeshStandardMaterial({
     name: 'dark_ink_hair',
-    color: 0x291f1a,
-    roughness: 0.84,
+    color: 0x2a201b,
+    roughness: 0.86,
     metalness: 0.01
   });
 
@@ -523,247 +475,176 @@ export function createMonk(options = {}) {
   // === 17개 표준 본(Group) 계층 ===
   const hips = new THREE.Group();
   hips.name = 'hips';
-  const baseHipsY = 0.53;
+  const baseHipsY = 0.50;
   hips.position.set(0, baseHipsY, 0);
   group.add(hips);
 
+  const pelvisMesh = makeMesh(geos.hipPelvisGeo, trousersMat, 'trouser_pelvis');
+  pelvisMesh.scale.set(1.0, 0.75, 0.82);
+  pelvisMesh.position.set(0, -0.01, 0.01);
+  hips.add(pelvisMesh);
+
   const spine = new THREE.Group();
   spine.name = 'spine';
-  spine.position.set(0, 0.08, 0);
+  spine.position.set(0, 0.06, 0);
   hips.add(spine);
 
   const chest = new THREE.Group();
   chest.name = 'chest';
-  chest.position.set(0, 0.22, 0);
+  chest.position.set(0, 0.20, 0);
   spine.add(chest);
 
-  // 1) 닫힌 상의 연옥빛 도포
   const upperBodice = makeMesh(geos.upperBodiceGeo, outerRobeMat, 'saffron_upper_bodice');
-  upperBodice.position.set(0, 0.14, 0);
-  spine.add(upperBodice);
+  chest.add(upperBodice);
 
-  // 2) 허리 아래 크림색 속옷(안쪽 치마)
   const innerSkirt = makeMesh(geos.innerSkirtGeo, innerRobeMat, 'sage_inner_skirt');
-  innerSkirt.position.set(0, 0.14, 0);
   spine.add(innerSkirt);
 
-  // 3) 허리 아래 앞트임 연옥빛 도포 자락 (그룹으로 묶어 앞트임 테두리·밑단 헴라인 일체 변형)
   const lowerSkirt = new THREE.Group();
   lowerSkirt.name = 'saffron_lower_skirt_group';
-  lowerSkirt.position.set(0, 0.14, 0);
   spine.add(lowerSkirt);
 
   const lowerSkirtMesh = makeMesh(geos.lowerSkirtGeo, outerRobeMat, 'saffron_lower_skirt');
-  lowerSkirtMesh.rotation.y = Math.PI; // 앞트임이 정면(-Z)을 향하도록 고정
   lowerSkirt.add(lowerSkirtMesh);
 
-  // 밑단 둥근 헴라인 테두리 (앞트임 -Z 구간 제외)
-  const skirtHemArc = makeMesh(geos.skirtHemArcGeo, outerRobeMat, 'saffron_skirt_hem');
-  skirtHemArc.rotation.x = Math.PI * 0.5;
-  skirtHemArc.rotation.z = -Math.PI * 0.35;
-  skirtHemArc.position.y = -0.458;
-  lowerSkirt.add(skirtHemArc);
-
-  // 앞트임 양쪽 세로 천 두께 테두리
-  for (const sign of [-1, 1]) {
-    const edge = makeMesh(geos.coatEdgeGeo, outerRobeMat, `saffron_edge_${sign < 0 ? 'L' : 'R'}`);
-    edge.position.set(sign * 0.108, -0.165, -0.212);
-    edge.rotation.z = -sign * 0.115;
-    edge.rotation.x = -0.105;
-    lowerSkirt.add(edge);
-  }
-
-  // 4) 전통 한복 목둘레 깃 + 우임 앞깃 + 흰 동정
-  const backCollar = makeMesh(geos.backCollarGeo, outerRobeMat, 'saffron_back_collar');
+  const backCollar = makeMesh(geos.backCollarGeo, lapelMat, 'saffron_back_collar');
   chest.add(backCollar);
 
-  const lapelL = makeMesh(geos.lapelLGeo, outerRobeMat, 'saffron_lapel_L');
-  chest.add(lapelL);
-
-  const lapelR = makeMesh(geos.lapelRGeo, outerRobeMat, 'saffron_lapel_R');
+  const lapelR = makeMesh(geos.lapelRGeo, lapelMat, 'saffron_lapel_R');
   chest.add(lapelR);
-
-  const collarL = makeMesh(geos.collarLGeo, collarMat, 'rice_collar_L');
-  chest.add(collarL);
+  const lapelL = makeMesh(geos.lapelLGeo, lapelMat, 'saffron_lapel_L');
+  chest.add(lapelL);
 
   const collarR = makeMesh(geos.collarRGeo, collarMat, 'rice_collar_R');
   chest.add(collarR);
+  const collarL = makeMesh(geos.collarLGeo, collarMat, 'rice_collar_L');
+  chest.add(collarL);
 
-  // 5) 부드러운 연옥빛 옷고름 매듭 + 곡선 고름 자락 2개
-  const goreumKnot = makeMesh(geos.goreumKnotGeo, outerRobeMat, 'saffron_goreum_knot');
-  goreumKnot.position.set(-0.048, 0.095, -0.198);
-  chest.add(goreumKnot);
-
-  const goreumLoop = makeMesh(geos.goreumLoopGeo, outerRobeMat, 'saffron_goreum_loop');
-  goreumLoop.position.set(0.008, 0.098, -0.203);
-  goreumLoop.rotation.z = 0.08;
-  chest.add(goreumLoop);
-
-  const goreumTail1 = makeMesh(geos.goreumTail1Geo, outerRobeMat, 'saffron_goreum_tail_1');
-  goreumTail1.position.set(-0.056, 0.090, -0.202);
-  chest.add(goreumTail1);
-
-  const goreumTail2 = makeMesh(geos.goreumTail2Geo, outerRobeMat, 'saffron_goreum_tail_2');
-  goreumTail2.position.set(-0.036, 0.092, -0.198);
-  chest.add(goreumTail2);
-
-  // 6) 황금 허리띠(세조대) + 우측 매듭 & 곡선 자락 2가닥
   const sashBand = makeMesh(geos.sashBandGeo, sashMat, 'waist_sash_ring');
   sashBand.rotation.x = Math.PI * 0.5;
-  sashBand.position.set(0, 0.255, 0);
+  sashBand.position.set(0, 0.155, 0);
   spine.add(sashBand);
 
   const sashKnot = makeMesh(geos.sashKnotGeo, sashMat, 'waist_sash_knot');
-  sashKnot.position.set(0.076, 0.255, -0.199);
+  sashKnot.position.set(0.056, 0.155, -0.156);
   spine.add(sashKnot);
 
   const sashTail1 = makeMesh(geos.sashTail1Geo, sashMat, 'waist_sash_tail_L');
-  sashTail1.position.set(0.074, 0.250, -0.203);
+  sashTail1.position.set(0.050, 0.148, -0.160);
   spine.add(sashTail1);
 
   const sashTail2 = makeMesh(geos.sashTail2Geo, sashMat, 'waist_sash_tail_R');
-  sashTail2.position.set(0.094, 0.248, -0.198);
+  sashTail2.position.set(0.064, 0.148, -0.156);
   spine.add(sashTail2);
 
-  // 7) 목 & 3.3등신 머리 + 3D 입체 이목구비 + 3D 5:5 가르마 앞머리·뒷머리
+  // 목 & 머리
   const neck = new THREE.Group();
   neck.name = 'neck';
-  neck.position.set(0, 0.27, 0);
+  neck.position.set(0, 0.235, 0);
   chest.add(neck);
 
   const neckMesh = makeMesh(geos.neckGeo, skinMat, 'neck_mesh');
-  neckMesh.position.set(0, 0.038, 0);
+  neckMesh.position.set(0, 0.032, 0);
   neck.add(neckMesh);
 
   const head = new THREE.Group();
   head.name = 'head';
-  head.position.set(0, 0.06, 0);
+  head.position.set(0, 0.050, 0);
   neck.add(head);
 
   const headMesh = makeMesh(geos.headGeo, faceMat, 'wanderer_head');
-  headMesh.position.set(0, 0.178, 0);
-  headMesh.scale.set(1.06, 0.94, 0.98);
+  headMesh.position.set(0, 0.192, 0);
+  headMesh.scale.set(1.05, 0.95, 0.98);
   headMesh.rotation.y = Math.PI * 0.5;
   head.add(headMesh);
 
-  // 3D 입체 동글동글 클레이 코 (정면·측면 모두 또렷하게 보이는 복숭아빛 코)
   const noseMesh = makeMesh(geos.noseGeo, noseMat, 'wanderer_nose');
-  noseMesh.position.set(0, 0.148, -0.203);
-  noseMesh.scale.set(1.06, 0.86, 0.96);
+  noseMesh.position.set(0, 0.165, -0.224);
+  noseMesh.scale.set(1.05, 0.85, 0.85);
   head.add(noseMesh);
 
-  // 뒷머리 캡 + 목덜미 둥근 헤어 볼륨 (측면·후면 단정한 실루엣)
+  // 뒷머리 캡을 뒤쪽으로 살짝 물려 정면 볼 라인이 100% 매끄럽게 떨어지도록 배치
   const hairBack = makeMesh(geos.hairBackGeo, hairMat, 'wanderer_hair_back');
-  hairBack.position.set(0, 0.186, 0.015);
-  hairBack.scale.set(1.06, 0.95, 1.0);
-  hairBack.rotation.x = 0.24;
+  hairBack.position.set(0, 0.196, 0.024);
+  hairBack.scale.set(1.045, 0.95, 0.98);
+  hairBack.rotation.x = 0.58;
   head.add(hairBack);
 
   const hairNape = makeMesh(geos.hairNapeGeo, hairMat, 'wanderer_hair_nape');
-  hairNape.position.set(0, 0.118, 0.105);
-  hairNape.scale.set(1.25, 0.82, 0.92);
+  hairNape.position.set(0, 0.125, 0.120);
+  hairNape.scale.set(1.22, 0.78, 0.88);
   head.add(hairNape);
 
-  // 좌·우 3D 곡선 가르마 앞머리 (이마 중앙 5:5에서 관자놀이·귀 뒤까지 매끈하게 연결)
-  const bangL = makeMesh(geos.hairStrandLGeo, hairMat, 'wanderer_bang_L');
-  head.add(bangL);
-  const bangR = makeMesh(geos.hairStrandRGeo, hairMat, 'wanderer_bang_R');
-  head.add(bangR);
-
-  // 양쪽 귀 (바깥 귀 + 안쪽 귓바퀴 음영)
   for (const side of [-1, 1]) {
     const tag = side < 0 ? 'L' : 'R';
     const ear = makeMesh(geos.earGeo, skinMat, `ear_${tag}`);
-    ear.position.set(side * 0.206, 0.164, 0.004);
-    ear.scale.set(0.72, 1.02, 0.80);
+    ear.position.set(side * 0.232, 0.178, 0.012);
+    ear.scale.set(0.65, 0.95, 0.75);
     head.add(ear);
-
-    const earInner = makeMesh(geos.earInnerGeo, earInnerMat, `ear_inner_${tag}`);
-    earInner.position.set(side * 0.214, 0.164, -0.004);
-    earInner.scale.set(0.55, 0.88, 0.65);
-    head.add(earInner);
   }
 
-  // === 양팔 (둥근 어깨 + 한복 배래 소매 + 속마감 + 통통한 5지 클레이 손) ===
+  // === 양팔 ===
   const buildArm = (side) => {
     const tag = side < 0 ? 'L' : 'R';
     const upper = new THREE.Group();
     upper.name = `upper_arm.${tag}`;
-    upper.position.set(side * 0.168, 0.235, 0);
+    upper.position.set(side * 0.132, 0.198, 0);
     chest.add(upper);
 
-    const shoulderCap = makeMesh(geos.shoulderCapGeo, outerRobeMat, `saffron_shoulder_${tag}`);
-    shoulderCap.scale.set(1.05, 0.96, 1.0);
-    upper.add(shoulderCap);
+    const shoulderJoint = makeMesh(geos.shoulderJointGeo, outerRobeMat, `saffron_shoulder_${tag}`);
+    upper.add(shoulderJoint);
 
     const upperMesh = makeMesh(geos.upperSleeveGeo, outerRobeMat, `saffron_upper_sleeve_${tag}`);
     upper.add(upperMesh);
 
     const forearm = new THREE.Group();
     forearm.name = `forearm.${tag}`;
-    forearm.position.set(0, -0.23, 0);
+    forearm.position.set(0, -0.165, 0);
     upper.add(forearm);
 
-    const elbowCap = makeMesh(geos.elbowCapGeo, outerRobeMat, `saffron_elbow_${tag}`);
-    forearm.add(elbowCap);
+    const elbowJoint = makeMesh(geos.elbowJointGeo, outerRobeMat, `saffron_elbow_${tag}`);
+    forearm.add(elbowJoint);
 
     const foreMesh = makeMesh(geos.foreSleeveGeo, outerRobeMat, `saffron_fore_sleeve_${tag}`);
     forearm.add(foreMesh);
 
-    // 소매 끝 둥근 천 두께감 링 + 어두운 소매 속마감
     const sleeveRim = makeMesh(geos.sleeveRimGeo, outerRobeMat, `saffron_rim_${tag}`);
     sleeveRim.rotation.x = Math.PI * 0.5;
-    sleeveRim.position.y = -0.228;
+    sleeveRim.position.y = -0.185;
     forearm.add(sleeveRim);
 
     const sleeveInner = makeMesh(geos.sleeveInnerCapGeo, sleeveInnerMat, `saffron_sleeve_in_${tag}`);
     sleeveInner.rotation.x = Math.PI * 0.5;
-    sleeveInner.position.y = -0.218;
+    sleeveInner.position.y = -0.176;
     forearm.add(sleeveInner);
 
     const hand = new THREE.Group();
     hand.name = `hand.${tag}`;
-    hand.position.set(0, -0.236, 0);
+    hand.position.set(0, -0.195, 0);
     forearm.add(hand);
 
     const palm = makeMesh(geos.palmGeo, skinMat, `hand_palm_${tag}`);
-    palm.scale.set(0.92, 1.04, 0.68);
+    palm.scale.set(0.86, 1.12, 0.68);
+    palm.position.set(0, -0.016, 0);
     hand.add(palm);
 
-    // 엄지손가락 (안쪽 앞면)
     const thumb = makeMesh(geos.thumbGeo, skinMat, `hand_thumb_${tag}`);
-    thumb.position.set(-side * 0.038, -0.008, -0.018);
-    thumb.rotation.z = side * 0.62;
-    thumb.rotation.x = -0.25;
+    thumb.scale.set(0.85, 1.15, 0.85);
+    thumb.position.set(-side * 0.028, -0.004, -0.016);
+    thumb.rotation.z = side * 0.45;
     hand.add(thumb);
-
-    // 4개 손가락 (검지·중지·약지·소지 — 시안의 앙증맞은 클레이 손 실루엣)
-    const fingerSpecs = [
-      { x: -side * 0.024, y: -0.044, z: -0.008, s: 0.96, rz: side * 0.08 },
-      { x: -side * 0.007, y: -0.049, z: -0.004, s: 1.05, rz: side * 0.02 },
-      { x:  side * 0.011, y: -0.046, z:  0.001, s: 0.98, rz: -side * 0.04 },
-      { x:  side * 0.027, y: -0.038, z:  0.006, s: 0.82, rz: -side * 0.12 }
-    ];
-    fingerSpecs.forEach((f, idx) => {
-      const finger = makeMesh(geos.fingerGeo, skinMat, `hand_finger_${idx}_${tag}`);
-      finger.position.set(f.x, f.y, f.z);
-      finger.scale.set(0.95, f.s, 0.95);
-      finger.rotation.z = f.rz;
-      finger.rotation.x = 0.08;
-      hand.add(finger);
-    });
 
     return { upper, forearm, hand };
   };
   const armL = buildArm(-1);
   const armR = buildArm(1);
 
-  // === 양다리 (샌드베이지 항아리 한복 바지 + 발목 대님 + 크림 버선 + 고무신 & 밑창) ===
+  // === 양다리 ===
   const buildLeg = (side) => {
     const tag = side < 0 ? 'L' : 'R';
     const thigh = new THREE.Group();
     thigh.name = `thigh.${tag}`;
-    thigh.position.set(side * 0.095, 0, 0);
+    thigh.position.set(side * 0.082, 0, 0.014);
     hips.add(thigh);
 
     const thighMesh = makeMesh(geos.thighGeo, trousersMat, `trouser_thigh_${tag}`);
@@ -771,46 +652,32 @@ export function createMonk(options = {}) {
 
     const shin = new THREE.Group();
     shin.name = `shin.${tag}`;
-    shin.position.set(0, -0.22, 0);
+    shin.position.set(0, -0.21, 0);
     thigh.add(shin);
+
+    const kneeJoint = makeMesh(geos.kneeJointGeo, trousersMat, `trouser_knee_${tag}`);
+    shin.add(kneeJoint);
 
     const shinMesh = makeMesh(geos.shinGeo, trousersMat, `trouser_shin_${tag}`);
     shin.add(shinMesh);
 
-    // 발목 대님(주름 띠)
-    const daenim = makeMesh(geos.daenimGeo, trousersMat, `trouser_daenim_${tag}`);
-    daenim.rotation.x = Math.PI * 0.5;
-    daenim.position.set(0, -0.242, 0);
-    shin.add(daenim);
-
     const sockMesh = makeMesh(geos.sockGeo, collarMat, `sock_${tag}`);
-    sockMesh.position.set(0, -0.258, 0);
+    sockMesh.position.set(0, -0.228, 0);
     shin.add(sockMesh);
 
     const foot = new THREE.Group();
     foot.name = `foot.${tag}`;
-    foot.position.set(0, -0.285, 0);
+    foot.position.set(0, -0.250, 0);
     shin.add(foot);
 
-    // 전통 고무신 본체 + 살짝 들린 앞코 + 발목 입구 테두리 + 밑창
     const shoeMesh = makeMesh(geos.shoeGeo, shoeMat, `shoe_${tag}`);
-    shoeMesh.scale.set(0.92, 0.54, 1.44);
-    shoeMesh.position.set(0, -0.009, -0.030);
+    shoeMesh.scale.set(0.92, 0.52, 1.42);
+    shoeMesh.position.set(0, -0.010, -0.024);
     foot.add(shoeMesh);
 
-    const shoeTip = makeMesh(geos.shoeTipGeo, shoeMat, `shoe_tip_${tag}`);
-    shoeTip.scale.set(1.05, 0.68, 1.12);
-    shoeTip.position.set(0, -0.002, -0.102);
-    foot.add(shoeTip);
-
-    const shoeCollar = makeMesh(geos.shoeCollarGeo, shoeMat, `shoe_collar_${tag}`);
-    shoeCollar.rotation.x = Math.PI * 0.5;
-    shoeCollar.position.set(0, 0.015, -0.006);
-    foot.add(shoeCollar);
-
     const soleMesh = makeMesh(geos.soleGeo, soleMat, `sole_${tag}`);
-    soleMesh.scale.set(0.94, 1.0, 1.46);
-    soleMesh.position.set(0, -0.040, -0.034);
+    soleMesh.scale.set(0.94, 1.0, 1.44);
+    soleMesh.position.set(0, -0.033, -0.025);
     foot.add(soleMesh);
 
     return { thigh, shin, foot };
@@ -818,9 +685,58 @@ export function createMonk(options = {}) {
   const legL = buildLeg(-1);
   const legR = buildLeg(1);
 
+  // === 정확한 2관절 Quaternion 목표 포즈 사전 계산 ===
+  // 1) 좌선 양반다리 (hips 로컬 기준: 무릎이 좌우 바깥으로 벌어지고 발이 안쪽 중앙으로 수평 포개짐)
+  const kneelLegL = solveTwoBonePose(
+    new THREE.Vector3(-0.082, 0, 0.014),
+    new THREE.Vector3(-0.228, -0.055, -0.125),
+    new THREE.Vector3(-0.015, -0.072, -0.165),
+    -1
+  );
+  const kneelLegR = solveTwoBonePose(
+    new THREE.Vector3(0.082, 0, 0.014),
+    new THREE.Vector3(0.228, -0.055, -0.125),
+    new THREE.Vector3(0.020, -0.070, -0.205),
+    -1
+  );
+
+  // 2) 좌선 선정인 양팔 (chest 로컬 기준: 팔꿈치는 옆아래로, 소매는 가로로 안쪽을 향해 두 손이 단전 앞에서 맞닿음)
+  const kneelArmL = solveTwoBonePose(
+    new THREE.Vector3(-0.132, 0.198, 0),
+    new THREE.Vector3(-0.186, 0.045, -0.048),
+    new THREE.Vector3(-0.018, 0.015, -0.215),
+    1
+  );
+  const kneelArmR = solveTwoBonePose(
+    new THREE.Vector3(0.132, 0.198, 0),
+    new THREE.Vector3(0.186, 0.045, -0.048),
+    new THREE.Vector3(0.018, 0.015, -0.215),
+    1
+  );
+
+  // 3) 합장 인사 양팔 (chest 로컬 기준: 가슴 앞에서 두 손을 정갈하게 모아 합장)
+  const greetArmL = solveTwoBonePose(
+    new THREE.Vector3(-0.132, 0.198, 0),
+    new THREE.Vector3(-0.180, 0.048, -0.068),
+    new THREE.Vector3(-0.016, 0.135, -0.225),
+    1
+  );
+  const greetArmR = solveTwoBonePose(
+    new THREE.Vector3(0.132, 0.198, 0),
+    new THREE.Vector3(0.180, 0.048, -0.068),
+    new THREE.Vector3(0.016, 0.135, -0.225),
+    1
+  );
+
+  const tmpEuler = new THREE.Euler();
+  const qWalkL = new THREE.Quaternion();
+  const qWalkR = new THREE.Quaternion();
+  const qTargetL = new THREE.Quaternion();
+  const qTargetR = new THREE.Quaternion();
+
   // === 애니메이션 상태 ===
   let mode = 'walk';
-  let sitProgress = 0.0; // 0 = 기립(walk), 1 = 착석(kneel)
+  let sitProgress = 0.0;
   let stance = 1.0;
   let walkPhase = 0;
   let smoothedSpeed = 0;
@@ -836,9 +752,9 @@ export function createMonk(options = {}) {
   const gestureEnvelope = (elapsed, start, duration) => {
     const u = (elapsed - start) / duration;
     if (u <= 0 || u >= 1) return 0;
-    if (u < 0.28) return smoothstep01(u / 0.28);
-    if (u <= 0.66) return 1;
-    return smoothstep01((1 - u) / 0.34);
+    if (u < 0.25) return smoothstep01(u / 0.25);
+    if (u <= 0.72) return 1;
+    return smoothstep01((1 - u) / 0.28);
   };
 
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -868,7 +784,7 @@ export function createMonk(options = {}) {
       lastElapsed = elapsed;
       const targetSit = mode === 'kneel' ? 1.0 : 0.0;
       if (dt > 0) {
-        const step = dt * 1.28;
+        const step = dt * 1.35;
         if (sitProgress < targetSit) {
           sitProgress = Math.min(targetSit, sitProgress + step);
         } else if (sitProgress > targetSit) {
@@ -884,125 +800,101 @@ export function createMonk(options = {}) {
       const speedBlend = dt > 0 ? 1 - Math.exp(-dt * 12.5) : 1.0;
       smoothedSpeed += (rawSpeed - smoothedSpeed) * speedBlend;
       const speed = smoothedSpeed < 0.005 ? 0 : smoothedSpeed;
-      const poseAmp = Math.min(1.22, speed);
+      const poseAmp = Math.min(1.15, speed);
 
       if (stance > 0.15 && speed > 0.005) {
-        // 실제 이동 속도에 비례해 보행 케이던스(발걸음 주기)를 맞춰 미끄러짐 방지
-        walkPhase += dt * (2.2 + speed * 5.8);
+        walkPhase += dt * (2.3 + speed * 5.8);
       }
 
       const w = stance;
-      const sitTransitionLean = -Math.sin(k * Math.PI) * 0.14;
+      const sitTransitionLean = -Math.sin(k * Math.PI) * 0.09;
 
-      const greetPulse = gestureEnvelope(elapsed, greetStart, 2.2);
-      const bowPulse = gestureEnvelope(elapsed, bowStart, 2.3);
+      const greetPulse = gestureEnvelope(elapsed, greetStart, 2.4);
+      const bowPulse = gestureEnvelope(elapsed, bowStart, 2.5);
       const prayer = Math.max(greetPulse, bowPulse);
       const bowDepth = bowPulse > greetPulse ? 1.15 : 1.0;
 
       const sinP = Math.sin(walkPhase);
       const cosP = Math.cos(walkPhase);
       const stride = sinP * poseAmp * w;
-      const breath = Math.sin(elapsed * 1.45);
+      const breath = Math.sin(elapsed * 1.5);
 
-      // 보행 상하·좌우 중심 이동 (발 디딤 리듬감 강화)
-      const walkBob = (Math.cos(walkPhase * 2) * 0.5 + 0.5) * 0.032 * poseAmp * w;
-      const hipSwayX = cosP * 0.018 * poseAmp * w;
+      const walkBob = (Math.cos(walkPhase * 2) * 0.5 + 0.5) * 0.024 * poseAmp * w;
+      const hipSwayX = cosP * 0.014 * poseAmp * w;
       hips.position.set(hipSwayX, baseHipsY + walkBob - 0.37 * k, 0);
 
-      // 좌선 시 도포 자락·속옷·고름이 무릎과 방석 위로 자연스럽게 퍼지며, 보행 시 자락이 부드럽게 출렁임
-      const hemSway = sinP * 0.045 * poseAmp * w;
-      lowerSkirt.scale.set(1 + 0.26 * k, 1 - 0.38 * k, 1 + 0.18 * k);
-      lowerSkirt.position.y = 0.14 + 0.065 * k;
-      lowerSkirt.rotation.set(hemSway * 0.55, 0, -cosP * 0.032 * poseAmp * w);
+      // 도포 자락 움직임 (보행 시 살짝 열리고 좌선 시 무릎 위로 단정히 감싸짐)
+      const hemSway = sinP * 0.035 * poseAmp * w;
+      const walkFlare = 0.04 * poseAmp * w;
+      lowerSkirt.scale.set(1 + 0.24 * k, 1 - 0.46 * k, 1 + 0.16 * k + walkFlare);
+      lowerSkirt.position.y = 0.05 * k;
+      lowerSkirt.rotation.set(hemSway * 0.45, 0, -cosP * 0.022 * poseAmp * w);
 
-      innerSkirt.scale.set(1 + 0.14 * k, 1 - 0.35 * k, 1 + 0.12 * k);
-      innerSkirt.position.y = 0.14 + 0.055 * k;
+      innerSkirt.scale.set(1 + 0.16 * k, 1 - 0.46 * k, 1 + 0.12 * k + walkFlare);
+      innerSkirt.position.y = 0.05 * k;
 
-      // 곡선 옷고름·허리띠 자락: 좌선 시 무릎 위로 짧아지고 살짝 앞으로 얹힘
-      goreumTail1.scale.y = 1 - 0.44 * k;
-      goreumTail1.rotation.x = -0.22 * k + hemSway * 0.8;
-      goreumTail2.scale.y = 1 - 0.44 * k;
-      goreumTail2.rotation.x = -0.20 * k + hemSway * 0.7;
-      sashTail1.scale.y = 1 - 0.42 * k;
-      sashTail1.rotation.x = -0.22 * k + hemSway * 0.8;
-      sashTail2.scale.y = 1 - 0.42 * k;
-      sashTail2.rotation.x = -0.18 * k + hemSway * 0.6;
+      sashTail1.scale.y = 1 - 0.48 * k;
+      sashTail1.rotation.x = -0.24 * k + hemSway * 0.7;
+      sashTail2.scale.y = 1 - 0.48 * k;
+      sashTail2.rotation.x = -0.20 * k + hemSway * 0.6;
 
-      // 상체·고개
-      const forwardLean = -0.055 * poseAmp * w;
-      hips.rotation.set(k * 0.04 + forwardLean * 0.4, stride * 0.09, sinP * 0.032 * poseAmp * w);
+      // 상체·고개 (합장 인사 시 정중하되 얼굴 미소가 보이는 온화한 목례)
+      const forwardLean = -0.04 * poseAmp * w;
+      hips.rotation.set(forwardLean * 0.4, stride * 0.07, sinP * 0.022 * poseAmp * w);
       spine.rotation.set(
-        k * 0.03 + forwardLean * 0.6 + sitTransitionLean + breath * 0.014 - prayer * 0.20 * bowDepth,
-        -stride * 0.065,
-        -sinP * 0.022 * poseAmp * w
-      );
-      chest.rotation.set(
-        k * 0.02 + sitTransitionLean * 0.55 + breath * 0.018 - prayer * 0.18 * bowDepth,
-        -stride * 0.085,
+        forwardLean * 0.6 + sitTransitionLean + breath * 0.010 - prayer * 0.11 * bowDepth,
+        -stride * 0.05,
         -sinP * 0.016 * poseAmp * w
       );
+      chest.rotation.set(
+        sitTransitionLean * 0.5 + breath * 0.012 - prayer * 0.09 * bowDepth,
+        -stride * 0.06,
+        -sinP * 0.012 * poseAmp * w
+      );
       head.rotation.set(
-        0.02 + k * 0.05 - forwardLean * 0.5 - breath * 0.012 - prayer * 0.26 * bowDepth,
-        Math.sin(elapsed * 0.45) * 0.03 * k * (1 - prayer) + stride * 0.04,
+        0.015 - forwardLean * 0.4 - breath * 0.008 - prayer * 0.13 * bowDepth,
+        Math.sin(elapsed * 0.45) * 0.025 * k * (1 - prayer) + stride * 0.03,
         0
       );
 
-      // 양다리: 보폭·무릎 굽힘 강화로 땅을 디디며 걷는 자연스러운 보행 + 좌선 가부좌
-      const thighAmp = 0.56;
-      legL.thigh.rotation.set(stride * thighAmp + k * 1.48, 0, -k * 0.56);
-      legR.thigh.rotation.set(-stride * thighAmp + k * 1.48, 0, k * 0.56);
+      // === 양다리: 보행 <-> 양반다리 Quaternion 보간 ===
+      const thighAmp = 0.40;
+      qWalkL.setFromEuler(tmpEuler.set(stride * thighAmp, 0, 0));
+      qWalkR.setFromEuler(tmpEuler.set(-stride * thighAmp, 0, 0));
+      legL.thigh.quaternion.copy(qWalkL).slerp(kneelLegL.quat, k);
+      legR.thigh.quaternion.copy(qWalkR).slerp(kneelLegR.quat, k);
 
-      const leftSwingFlex = Math.pow(Math.max(0, cosP), 1.2) * 0.68;
-      const rightSwingFlex = Math.pow(Math.max(0, -cosP), 1.2) * 0.68;
-      const leftHeelCushion = Math.max(0, sinP) * 0.11;
-      const rightHeelCushion = Math.max(0, -sinP) * 0.11;
-      const leftKneeWalk = (leftSwingFlex + leftHeelCushion) * poseAmp * w;
-      const rightKneeWalk = (rightSwingFlex + rightHeelCushion) * poseAmp * w;
-      legL.shin.rotation.set(-leftKneeWalk - k * 0.12, 0, k * 1.48);
-      legR.shin.rotation.set(-rightKneeWalk - k * 0.12, 0, -k * 1.48);
+      const leftKneeWalk = -(Math.pow(Math.max(0, cosP), 1.2) * 0.52 + Math.max(0, sinP) * 0.08) * poseAmp * w;
+      const rightKneeWalk = -(Math.pow(Math.max(0, -cosP), 1.2) * 0.52 + Math.max(0, -sinP) * 0.08) * poseAmp * w;
+      legL.shin.rotation.set(lerp(leftKneeWalk, kneelLegL.bendRx, k), 0, 0);
+      legR.shin.rotation.set(lerp(rightKneeWalk, kneelLegR.bendRx, k), 0, 0);
 
-      const leftFootWalk = (sinP * 0.20 + Math.max(0, cosP) * 0.16) * poseAmp * w;
-      const rightFootWalk = (-sinP * 0.20 + Math.max(0, -cosP) * 0.16) * poseAmp * w;
-      legL.foot.rotation.set(leftFootWalk, 0, k * 0.25);
-      legR.foot.rotation.set(rightFootWalk, 0, -k * 0.25);
+      const leftFootWalk = (sinP * 0.16 + Math.max(0, cosP) * 0.12) * poseAmp * w;
+      const rightFootWalk = (-sinP * 0.16 + Math.max(0, -cosP) * 0.12) * poseAmp * w;
+      legL.foot.rotation.set(lerp(leftFootWalk, 0.15, k), 0, 0);
+      legR.foot.rotation.set(lerp(rightFootWalk, 0.15, k), 0, 0);
 
-      // 양팔·소매: 보행 흔들림 -> 좌선 선정인(단전 위 양손 포개기) -> 합장 인사
-      const idleArmOut = 0.34 * w;
-      const armAmp = 0.48;
-      const baseUpperLX = -stride * armAmp + k * 0.36;
-      const baseUpperRX = stride * armAmp + k * 0.36;
-      const baseUpperLZ = -idleArmOut - k * 0.24;
-      const baseUpperRZ = idleArmOut + k * 0.24;
+      // === 양팔: 보행 <-> 선정인(k) <-> 합장(prayer) Quaternion 보간 ===
+      const idleArmOut = 0.18;
+      const armAmp = 0.40;
+      qWalkL.setFromEuler(tmpEuler.set(-stride * armAmp, 0, -idleArmOut));
+      qWalkR.setFromEuler(tmpEuler.set(stride * armAmp, 0, idleArmOut));
 
-      armL.upper.rotation.set(
-        lerp(baseUpperLX, 0.78, prayer),
-        0,
-        lerp(baseUpperLZ, -0.16, prayer)
-      );
-      armR.upper.rotation.set(
-        lerp(baseUpperRX, 0.78, prayer),
-        0,
-        lerp(baseUpperRZ, 0.16, prayer)
-      );
+      qTargetL.copy(qWalkL).slerp(kneelArmL.quat, k).slerp(greetArmL.quat, prayer);
+      qTargetR.copy(qWalkR).slerp(kneelArmR.quat, k).slerp(greetArmR.quat, prayer);
+      armL.upper.quaternion.copy(qTargetL);
+      armR.upper.quaternion.copy(qTargetR);
 
-      const leftElbowWalk = (0.12 + Math.max(0, -stride) * 0.28) * w;
-      const rightElbowWalk = (0.12 + Math.max(0, stride) * 0.28) * w;
-      const baseForeLX = leftElbowWalk + k * 1.06;
-      const baseForeRX = rightElbowWalk + k * 1.06;
+      const leftElbowWalk = 0.10 + Math.max(0, -stride) * 0.22;
+      const rightElbowWalk = 0.10 + Math.max(0, stride) * 0.22;
+      const foreRxL = lerp(lerp(leftElbowWalk, kneelArmL.bendRx, k), greetArmL.bendRx, prayer);
+      const foreRxR = lerp(lerp(rightElbowWalk, kneelArmR.bendRx, k), greetArmR.bendRx, prayer);
+      armL.forearm.rotation.set(foreRxL, 0, 0);
+      armR.forearm.rotation.set(foreRxR, 0, 0);
 
-      armL.forearm.rotation.set(
-        lerp(baseForeLX, 1.24, prayer),
-        0,
-        lerp(k * 0.98, 0.96, prayer)
-      );
-      armR.forearm.rotation.set(
-        lerp(baseForeRX, 1.24, prayer),
-        0,
-        lerp(-k * 0.98, -0.96, prayer)
-      );
-
-      armL.hand.rotation.set(lerp(0, 0.14, prayer), lerp(0, -0.35, prayer), lerp(-k * 0.22, -0.30, prayer));
-      armR.hand.rotation.set(lerp(0, 0.14, prayer), lerp(0, 0.35, prayer), lerp(k * 0.22, 0.30, prayer));
+      // 손목 각도: 합장 시 두 손바닥이 수직으로 마주 닿도록 정렬
+      armL.hand.rotation.set(0, lerp(0, -0.25, prayer), lerp(0, 0.22, prayer));
+      armR.hand.rotation.set(0, lerp(0, 0.25, prayer), lerp(0, -0.22, prayer));
     }
   };
 
