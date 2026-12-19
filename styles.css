@@ -1245,11 +1245,118 @@ body.zen-mode .zen-restore-pill {
   border-color: rgba(245, 158, 11, 0.48);
 }
 
+.global-tea-btn[hidden],
+.tea-qr-drawer[hidden] {
+  display: none !important;
+}
+
 .global-tea-sub {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   font-weight: 500;
   color: var(--text-muted);
+}
+
+/* PC QR Code Drawer inside Buy Me a Tea Modal */
+.tea-qr-drawer {
+  margin-top: 14px;
+  padding: 16px 14px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: qrDrawerFadeIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes qrDrawerFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.tea-qr-frame {
+  padding: 10px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  margin-bottom: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tea-qr-img {
+  display: block;
+  width: 160px;
+  height: 160px;
+  border-radius: 8px;
+}
+
+.tea-qr-guide {
+  font-size: 0.81rem;
+  line-height: 1.45;
+  color: #fffbeb;
+  margin-bottom: 4px;
+  word-break: keep-all;
+}
+
+.tea-qr-guide strong {
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.tea-qr-hint {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  word-break: keep-all;
+}
+
+.tea-qr-subactions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tea-qr-copy-btn,
+.tea-qr-done-btn {
+  appearance: none;
+  border-radius: 11px;
+  padding: 9px 10px;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tea-qr-copy-btn {
+  border: 1px solid rgba(244, 241, 234, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+
+.tea-qr-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tea-qr-done-btn {
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fef3c7;
+}
+
+.tea-qr-done-btn:hover {
+  background: rgba(245, 158, 11, 0.32);
 }
 
 .tea-modal-footer {

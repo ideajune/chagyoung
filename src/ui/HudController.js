@@ -383,6 +383,9 @@ export class HudController {
     document.getElementById('sound-mixer-panel')?.classList.remove('open');
     document.getElementById('audio-settings-btn')?.setAttribute('aria-expanded', 'false');
 
+    const qrDrawer = document.getElementById('tea-qr-drawer');
+    if (qrDrawer) qrDrawer.hidden = true;
+
     document.getElementById('tea-modal-backdrop')?.classList.add('open');
     document.getElementById('tea-support-btn')?.setAttribute('aria-expanded', 'true');
   }
@@ -390,6 +393,8 @@ export class HudController {
   closeTeaModal() {
     document.getElementById('tea-modal-backdrop')?.classList.remove('open');
     document.getElementById('tea-support-btn')?.setAttribute('aria-expanded', 'false');
+    const qrDrawer = document.getElementById('tea-qr-drawer');
+    if (qrDrawer) qrDrawer.hidden = true;
   }
 
   selectTeaTier(tierId) {
@@ -412,6 +417,31 @@ export class HudController {
 
     const globalSub = document.getElementById('global-tea-sub');
     if (globalSub) globalSub.textContent = `Global · Card (${tier.usdLabel})`;
+
+    const qrHint = document.getElementById('tea-qr-hint');
+    if (qrHint) {
+      qrHint.textContent = `선택하신 마음: ${tier.icon} ${tier.name} (${tier.priceLabel}) · 금액은 자유롭게 보내실 수 있습니다`;
+    }
+  }
+
+  isMobileDevice() {
+    const ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile|KakaoTalk/i.test(ua)) {
+      return true;
+    }
+    // iPadOS desktop-mode Safari 대응
+    if (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua)) {
+      return true;
+    }
+    return false;
+  }
+
+  playTeaGratitudeCeremony(tier) {
+    this.closeTeaModal();
+    this.audioEngine.strikeWindBell(0.92);
+    this.propsManager.exciteWindBell();
+    this.wandererManager?.triggerGreeting();
+    this.showToast(tier?.toastMsg || '🍵 따뜻한 마음을 보태주셔서 깊이 감사합니다!');
   }
 
   handleTeaSupportAction(channel) {
@@ -419,26 +449,47 @@ export class HudController {
       TEA_SUPPORT_CONFIG.tiers.find((item) => item.id === this.selectedTeaTierId) ||
       TEA_SUPPORT_CONFIG.tiers[0];
 
-    const targetUrl =
-      channel === 'global'
-        ? TEA_SUPPORT_CONFIG.buyMeATeaUrl?.trim()
-        : TEA_SUPPORT_CONFIG.kakaoPayUrl?.trim();
-
-    if (targetUrl) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (channel === 'global') {
+      const globalUrl = TEA_SUPPORT_CONFIG.buyMeATeaUrl?.trim();
+      if (globalUrl) {
+        window.open(globalUrl, '_blank', 'noopener,noreferrer');
+      }
+      this.playTeaGratitudeCeremony(tier);
+      return;
     }
 
-    this.closeTeaModal();
-    this.audioEngine.strikeWindBell(0.92);
-    this.propsManager.exciteWindBell();
-    this.wandererManager?.triggerGreeting();
+    const kakaoUrl = TEA_SUPPORT_CONFIG.kakaoPayUrl?.trim();
+    if (!kakaoUrl) {
+      this.playTeaGratitudeCeremony(tier);
+      return;
+    }
 
-    const suffix = targetUrl ? '' : ' (송금 링크 연결 전 프로토타입 연출)';
-    this.showToast(`${tier?.toastMsg || '🍵 따뜻한 마음을 보태주셔서 깊이 감사합니다!'}${suffix}`);
+    // 모바일/태블릿: 카카오톡 송금 화면 바로 실행 + 3D 감사 연출
+    if (this.isMobileDevice()) {
+      window.open(kakaoUrl, '_blank', 'noopener,noreferrer');
+      this.playTeaGratitudeCeremony(tier);
+      return;
+    }
+
+    // PC 데스크톱: 카카오페이 정책상 모바일 스캔이 필요하므로 모달 내 선명한 로컬 QR 드로어 토글
+    const qrDrawer = document.getElementById('tea-qr-drawer');
+    if (qrDrawer) {
+      qrDrawer.hidden = !qrDrawer.hidden;
+    }
   }
 
   bindTeaSupportControls() {
     this.selectTeaTier(this.selectedTeaTierId);
+
+    const globalBtn = document.getElementById('global-tea-btn');
+    if (globalBtn) {
+      globalBtn.hidden = !Boolean(TEA_SUPPORT_CONFIG.buyMeATeaUrl?.trim());
+    }
+
+    const qrImg = document.getElementById('tea-qr-img');
+    if (qrImg && TEA_SUPPORT_CONFIG.kakaoPayQrImage) {
+      qrImg.src = TEA_SUPPORT_CONFIG.kakaoPayQrImage;
+    }
 
     document.getElementById('tea-support-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -472,6 +523,24 @@ export class HudController {
     document
       .getElementById('global-tea-btn')
       ?.addEventListener('click', () => this.handleTeaSupportAction('global'));
+
+    document.getElementById('tea-copy-link-btn')?.addEventListener('click', async () => {
+      const kakaoUrl = TEA_SUPPORT_CONFIG.kakaoPayUrl?.trim();
+      if (!kakaoUrl) return;
+      try {
+        await navigator.clipboard.writeText(kakaoUrl);
+        this.showToast('📋 카카오페이 송금 링크가 복사되었습니다.');
+      } catch {
+        this.showToast(`송금 링크: ${kakaoUrl}`);
+      }
+    });
+
+    document.getElementById('tea-qr-done-btn')?.addEventListener('click', () => {
+      const tier =
+        TEA_SUPPORT_CONFIG.tiers.find((item) => item.id === this.selectedTeaTierId) ||
+        TEA_SUPPORT_CONFIG.tiers[0];
+      this.playTeaGratitudeCeremony(tier);
+    });
   }
 
   bindZenControls() {

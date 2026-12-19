@@ -17,7 +17,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The Forestay" />
   <title>The Forestay</title>
-  <link rel="stylesheet" href="styles.css?v=20261219-tea1" />
+  <link rel="stylesheet" href="styles.css?v=20261219-tea2" />
   <!-- 공식 오픈소스 Three.js r180 (MIT) Import Map -->
   <script type="importmap">
     {
@@ -339,10 +339,38 @@
             <span class="kakaopay-cta" id="kakaopay-tea-cta">따뜻한 다과상 보내기</span>
           </button>
 
-          <button type="button" class="global-tea-btn" id="global-tea-btn">
+          <button type="button" class="global-tea-btn" id="global-tea-btn" hidden>
             <span>🍵 Buy Me a Tea</span>
             <span class="global-tea-sub" id="global-tea-sub">Global · Card ($3)</span>
           </button>
+        </div>
+
+        <!-- PC 접속자 전용: 카카오페이 QR 스캔 드로어 -->
+        <div class="tea-qr-drawer" id="tea-qr-drawer" hidden>
+          <div class="tea-qr-frame">
+            <img
+              class="tea-qr-img"
+              id="tea-qr-img"
+              src="assets/ui/kakaopay-qr.svg"
+              width="168"
+              height="168"
+              alt="카카오페이 송금 QR코드"
+            />
+          </div>
+          <p class="tea-qr-guide">
+            스마트폰 <strong>기본 카메라</strong>나 <strong>카카오톡 QR 스캔</strong>으로 비춰주세요.
+          </p>
+          <p class="tea-qr-hint" id="tea-qr-hint">
+            선택하신 마음: 🍡 산방 다과상 (3,000원) · 금액은 자유롭게 보내실 수 있습니다
+          </p>
+          <div class="tea-qr-subactions">
+            <button type="button" class="tea-qr-copy-btn" id="tea-copy-link-btn">
+              🔗 송금 링크 복사
+            </button>
+            <button type="button" class="tea-qr-done-btn" id="tea-qr-done-btn">
+              🙏 마음 보냈어요
+            </button>
+          </div>
         </div>
 
         <p class="tea-modal-footer">
@@ -378,6 +406,6 @@
     <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="src/main.js?v=20261219-tea1"></script>
+  <script type="module" src="src/main.js?v=20261219-tea2"></script>
 </body>
 </html>

@@ -377,7 +377,8 @@ export const FELLOW_WANDERERS_PRESETS = {
  * - 실제 운영 시 kakaoPayUrl(카카오페이 송금 QR 링크) 또는 buyMeATeaUrl(Buy Me a Coffee 링크)에 URL만 채우면 즉시 새 탭 연결됩니다.
  */
 export const TEA_SUPPORT_CONFIG = {
-  kakaoPayUrl: '',
+  kakaoPayUrl: 'https://qr.kakaopay.com/Ej9NhP2AK',
+  kakaoPayQrImage: 'assets/ui/kakaopay-qr.svg',
   buyMeATeaUrl: '',
   defaultTierId: 'refreshment',
   tiers: [
