@@ -5,11 +5,13 @@
 import { SPACE_META, TEA_SUPPORT_CONFIG } from '../config/constants.js';
 
 export class HudController {
-  constructor({ wishStore, propsManager, cameraController, audioEngine }) {
+  constructor({ wishStore, propsManager, cameraController, audioEngine, sceneManager = null, onQualityChange = null }) {
     this.wishStore = wishStore;
     this.propsManager = propsManager;
     this.cameraController = cameraController;
     this.audioEngine = audioEngine;
+    this.sceneManager = sceneManager;
+    this.onQualityChange = onQualityChange;
 
     this.wandererManager = null;
     this.multiplayerClient = null;
@@ -21,12 +23,46 @@ export class HudController {
     this.toastTimeout = null;
 
     this.bindAudioControls();
+    this.bindQualityControls();
     this.bindWishReaderControls();
     this.bindWriteModalControls();
     this.bindTeaSupportControls();
     this.bindZenControls();
 
     this.sync3DLanterns();
+  }
+
+  updateQualityUI(mode) {
+    const normalized = mode === 'low' ? 'low' : 'standard';
+    const labelEl = document.getElementById('val-quality');
+    if (labelEl) {
+      labelEl.textContent = normalized === 'low' ? '절전' : '표준';
+    }
+    document.querySelectorAll('#quality-mode-picker .quality-toggle-btn').forEach((btn) => {
+      const isSelected = btn.dataset.quality === normalized;
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-checked', String(isSelected));
+    });
+  }
+
+  bindQualityControls() {
+    const initialMode = this.sceneManager?.qualityMode || 'standard';
+    this.updateQualityUI(initialMode);
+
+    document.querySelectorAll('#quality-mode-picker .quality-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset.quality === 'low' ? 'low' : 'standard';
+        if (this.sceneManager?.qualityMode === nextMode) return;
+        this.sceneManager?.setQualityMode(nextMode);
+        this.onQualityChange?.(nextMode);
+        this.updateQualityUI(nextMode);
+        this.showToast(
+          nextMode === 'low'
+            ? '🌿 절전(저사양) 화질로 전환되었습니다. (그림자·원경 나무 축소)'
+            : '✨ 표준 화질로 전환되었습니다.'
+        );
+      });
+    });
   }
 
   setMultiplayerClient(client) {

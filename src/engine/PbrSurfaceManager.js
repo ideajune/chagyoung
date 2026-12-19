@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 
-const PBR_ASSET_VERSION = '20261121-pbr3';
+const PBR_ASSET_VERSION = '20261219-p2';
 
 const SURFACE_ASSET_MAP = {
   wood: 'assets/materials/wood',
@@ -55,9 +55,9 @@ export async function createSurfaceManager(renderer) {
   const loadSetByFolder = async (folder) => {
     if (loadedSets.has(folder)) return loadedSets.get(folder);
     const [colorMap, normalMap, roughnessMap] = await Promise.all([
-      loadTexture(`${folder}/color.jpg`, true),
-      loadTexture(`${folder}/normal.jpg`, false),
-      loadTexture(`${folder}/roughness.jpg`, false)
+      loadTexture(`${folder}/color.webp`, true),
+      loadTexture(`${folder}/normal.webp`, false),
+      loadTexture(`${folder}/roughness.webp`, false)
     ]);
     const set = { colorMap, normalMap, roughnessMap };
     loadedSets.set(folder, set);

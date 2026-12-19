@@ -10,6 +10,10 @@ export class SceneManager {
     this.width = container.clientWidth || window.innerWidth;
     this.height = container.clientHeight || window.innerHeight;
     this.isMobile = this.width < 768;
+    this.qualityMode = this.readSavedQualityMode();
+    this.webglSupported = true;
+    this.isContextLost = false;
+    this.qualityChangeCallbacks = [];
 
     this.windUniform = { value: 0 };
     this.horizonUpdaters = [];
@@ -27,6 +31,86 @@ export class SceneManager {
     this.bindLifecycleEvents();
   }
 
+  readSavedQualityMode() {
+    try {
+      const saved = window.localStorage?.getItem('sansa_graphics_quality');
+      if (saved === 'low' || saved === 'standard') return saved;
+    } catch {
+      // 스토리지 접근 불가 환경 무시
+    }
+    return 'standard';
+  }
+
+  getTargetPixelRatio() {
+    if (this.qualityMode === 'low') return 1;
+    return Math.min(window.devicePixelRatio || 1, 1.5);
+  }
+
+  showWebGLFallback(reasonText = '이 기기 또는 브라우저에서 3D 화면(WebGL)을 실행할 수 없습니다.') {
+    if (this.fallbackEl) {
+      const desc = this.fallbackEl.querySelector('.webgl-fallback-desc');
+      if (desc) desc.textContent = reasonText;
+      this.fallbackEl.hidden = false;
+      return;
+    }
+    const card = document.createElement('div');
+    card.className = 'webgl-fallback-card';
+    card.setAttribute('role', 'alert');
+    card.innerHTML = `
+      <div class="webgl-fallback-inner">
+        <div class="webgl-fallback-eyebrow">THE FORESTAY · 3D 안내</div>
+        <h2 class="webgl-fallback-title">3D 산사 화면을 불러오지 못했습니다</h2>
+        <p class="webgl-fallback-desc"></p>
+        <button type="button" class="webgl-fallback-retry-btn">🔄 화면 다시 불러오기</button>
+      </div>
+    `;
+    card.querySelector('.webgl-fallback-desc').textContent = reasonText;
+    card.querySelector('.webgl-fallback-retry-btn')?.addEventListener('click', () => {
+      window.location.reload();
+    });
+    this.container.appendChild(card);
+    this.fallbackEl = card;
+  }
+
+  setQualityMode(mode) {
+    const nextMode = mode === 'low' ? 'low' : 'standard';
+    this.qualityMode = nextMode;
+    try {
+      window.localStorage?.setItem('sansa_graphics_quality', nextMode);
+    } catch {
+      // 무시
+    }
+
+    if (this.renderer) {
+      this.renderer.setPixelRatio(this.getTargetPixelRatio());
+      this.renderer.setSize(this.width, this.height);
+      const enableShadows = nextMode !== 'low';
+      this.renderer.shadowMap.enabled = enableShadows;
+      if (this.sunLight) {
+        this.sunLight.castShadow = enableShadows;
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+      this.scene?.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => {
+            if (mat) mat.needsUpdate = true;
+          });
+        }
+      });
+    }
+
+    for (const cb of this.qualityChangeCallbacks) {
+      cb(nextMode);
+    }
+  }
+
+  onQualityChange(callback) {
+    if (typeof callback === 'function') {
+      this.qualityChangeCallbacks.push(callback);
+    }
+  }
+
   getBaseFov(aspect = this.width / Math.max(1, this.height)) {
     return aspect < 0.65 ? 64 : aspect < 0.85 ? 58 : 48;
   }
@@ -39,20 +123,37 @@ export class SceneManager {
     const baseFov = this.getBaseFov(aspect);
     this.camera = new C_ENGINE.PerspectiveCamera(baseFov, aspect, 0.15, 520);
 
-    // PC와 모바일 동일한 화질·색감·부드러운 그림자 유지 (반응형 뷰포트는 별도 유지)
-    this.renderer = new C_ENGINE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance'
-    });
+    try {
+      this.renderer = new C_ENGINE.WebGLRenderer({
+        antialias: this.qualityMode !== 'low',
+        powerPreference: this.qualityMode === 'low' ? 'low-power' : 'high-performance'
+      });
+    } catch {
+      this.webglSupported = false;
+      this.showWebGLFallback('브라우저의 하드웨어 가속(WebGL)이 꺼져 있거나 지원되지 않습니다. 크롬/사파리 최신 버전에서 다시 열어주세요.');
+      return;
+    }
+
+    const isLow = this.qualityMode === 'low';
     this.renderer.setSize(this.width, this.height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.outputColorSpace = C_ENGINE.SRGBColorSpace;
     this.renderer.toneMapping = C_ENGINE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !isLow;
     this.renderer.shadowMap.type = C_ENGINE.PCFSoftShadowMap;
     this.renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
+
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.isContextLost = true;
+      this.showWebGLFallback('그래픽 메모리 부족으로 3D 화면이 일시 중단되었습니다. 절전 모드로 다시 불러오기를 시도해 보세요.');
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.isContextLost = false;
+      if (this.fallbackEl) this.fallbackEl.hidden = true;
+    });
 
     // 은은한 PBR 환경 반사 (RoomEnvironment + PMREMGenerator)
     try {
@@ -77,7 +178,7 @@ export class SceneManager {
 
     this.sunLight = new C_ENGINE.DirectionalLight(0xfff0d8, 2.45);
     this.sunLight.position.set(-28, 34, -26);
-    this.sunLight.castShadow = true;
+    this.sunLight.castShadow = !isLow;
     const shadowRes = 1024;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 4;
@@ -236,8 +337,10 @@ export class SceneManager {
     this.camera.fov = this.getBaseFov(aspect);
     this.camera.updateProjectionMatrix();
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.setSize(this.width, this.height);
+    if (this.renderer) {
+      this.renderer.setPixelRatio(this.getTargetPixelRatio());
+      this.renderer.setSize(this.width, this.height);
+    }
 
     for (const cb of this.resizeCallbacks) {
       cb(this.width, this.height, aspect);
@@ -249,14 +352,15 @@ export class SceneManager {
     const tick = () => {
       this._rafId = requestAnimationFrame(tick);
 
-      if (this.isPageHidden) {
+      if (this.isPageHidden || this.isContextLost || !this.renderer) {
         this.lastFrameTime = performance.now();
         return;
       }
 
       const now = performance.now();
-      // 모바일 발열 방지를 위해 약 38 FPS(26ms 간격)로 제한
-      if (this.isMobile && now - this.lastRenderTime < 26) {
+      // 절전 모드(~30 FPS) 및 모바일 발열 방지(~38 FPS) 프레임 제한
+      const minFrameMs = this.qualityMode === 'low' ? 33 : this.isMobile ? 26 : 0;
+      if (minFrameMs > 0 && now - this.lastRenderTime < minFrameMs) {
         return;
       }
       this.lastRenderTime = now;

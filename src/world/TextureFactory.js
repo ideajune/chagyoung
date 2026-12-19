@@ -512,7 +512,7 @@ export class TextureFactory {
         console.warn('Sobaeksan vista photo composite fallback:', err);
       }
     };
-    refImg.src = 'assets/environment/mountain-vista.jpg';
+    refImg.src = 'assets/environment/mountain-vista.webp?v=20261219-p2';
 
     return tex;
   }

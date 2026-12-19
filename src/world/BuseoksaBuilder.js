@@ -368,7 +368,7 @@ export class BuseoksaBuilder {
     const startLoad = () => {
       const loader = new C_ENGINE.GLTFLoader().setMeshoptDecoder(C_ENGINE.MeshoptDecoder);
       loader
-        .loadAsync('assets/models/pine.glb')
+        .loadAsync('assets/models/pine.glb?v=20261219-p2')
         .then((gltf) => {
           this.populateScannedPines(gltf);
         })
@@ -494,6 +494,11 @@ export class BuseoksaBuilder {
         primary.traverse((child) => {
           if (child.isMesh) child.castShadow = false;
         });
+        treeGroup.userData.isDistantPine = true;
+        if (this.qualityMode === 'low') {
+          treeGroup.visible = false;
+        }
+        this.distantPineGroups.push(treeGroup);
       }
 
       treeGroup.add(primary);
@@ -503,9 +508,34 @@ export class BuseoksaBuilder {
       targetGroup.add(treeGroup);
     };
 
-    this.buseoksaPineAnchors.forEach((spec, idx) =>
-      placePineAt(spec, idx, this.buseoksaGroup)
-    );
+    this.distantPineGroups = [];
+    const anchors = this.buseoksaPineAnchors;
+    const CHUNK_SIZE = 5;
+    let cursor = 0;
+
+    // 프레임당 소량씩 분할 배치하여 GLB 로딩 직후 메인 스레드 스터터링 방지
+    const placeNextChunk = () => {
+      const end = Math.min(cursor + CHUNK_SIZE, anchors.length);
+      for (let i = cursor; i < end; i++) {
+        placePineAt(anchors[i], i, this.buseoksaGroup);
+      }
+      cursor = end;
+      if (cursor < anchors.length) {
+        requestAnimationFrame(placeNextChunk);
+      }
+    };
+
+    placeNextChunk();
+  }
+
+  setQualityMode(mode) {
+    this.qualityMode = mode === 'low' ? 'low' : 'standard';
+    if (Array.isArray(this.distantPineGroups)) {
+      const showDistant = this.qualityMode !== 'low';
+      for (const grp of this.distantPineGroups) {
+        grp.visible = showDistant;
+      }
+    }
   }
 
   getGardenLanternTargets() {

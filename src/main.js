@@ -15,21 +15,77 @@ import { WishStore } from './ui/WishStore.js';
 import { HudController } from './ui/HudController.js';
 import { MultiplayerClient } from './network/MultiplayerClient.js';
 
+function createLoadingOverlayController() {
+  const overlayEl = document.getElementById('sansa-loading-overlay');
+  const barEl = document.getElementById('sansa-loading-bar');
+  const statusEl = document.getElementById('sansa-loading-status');
+  let dismissed = false;
+
+  const setProgress = (percent, message) => {
+    if (dismissed || !overlayEl) return;
+    if (barEl) {
+      barEl.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    }
+    if (statusEl && message) {
+      statusEl.textContent = message;
+    }
+  };
+
+  const dismiss = () => {
+    if (dismissed || !overlayEl) return;
+    dismissed = true;
+    if (barEl) barEl.style.width = '100%';
+    if (statusEl) statusEl.textContent = '청풍명월 차경루에 도착했습니다';
+    requestAnimationFrame(() => {
+      overlayEl.classList.add('is-hidden');
+      overlayEl.setAttribute('aria-hidden', 'true');
+      window.setTimeout(() => {
+        overlayEl.remove();
+      }, 800);
+    });
+  };
+
+  // 예기치 못한 지연 시에도 화면이 막히지 않도록 안전 해제 타이머
+  const safetyTimer = window.setTimeout(() => {
+    dismiss();
+  }, 10000);
+
+  return {
+    setProgress,
+    finish() {
+      window.clearTimeout(safetyTimer);
+      dismiss();
+    }
+  };
+}
+
 function bootstrapApp() {
   const container = document.getElementById('webgl-container');
   if (!container) return;
 
+  const loadingOverlay = createLoadingOverlayController();
+  loadingOverlay.setProgress(28, '3D 산사 공간을 여는 중...');
+
   // 1. 코어 3D 씬 매니저 및 카메라 컨트롤러 초기화
   const sceneManager = new SceneManager(container);
+  if (!sceneManager.webglSupported) {
+    loadingOverlay.finish();
+    return;
+  }
   const cameraController = new CameraController(sceneManager);
+
+  loadingOverlay.setProgress(56, '차경루와 연화지 구성 중...');
 
   // 2. PBR 재질·텍스처 및 부석사 건축물/조경 월드 생성
   const materials = new SurfaceMaterials(sceneManager.windUniform);
   const buseoksaBuilder = new BuseoksaBuilder(sceneManager, materials);
+  buseoksaBuilder.setQualityMode(sceneManager.qualityMode);
   const buseoksaGroundMat = buseoksaBuilder.build();
 
-  sceneManager.loadEnvironmentPanorama('assets/environment/woodland.jpg?v=20261121-pbr2');
+  sceneManager.loadEnvironmentPanorama();
   materials.upgradeWithSurfaceManager(sceneManager, buseoksaGroundMat);
+
+  loadingOverlay.setProgress(78, '연등과 산방 소리를 준비하는 중...');
 
   // 3. 인터랙티브 오브젝트(풍경종·연등·차경루 21석 방석·낙엽·파티클) 매니저 초기화
   const propsManager = new PropsManager(sceneManager, materials);
@@ -45,7 +101,9 @@ function bootstrapApp() {
     wishStore,
     propsManager,
     cameraController,
-    audioEngine
+    audioEngine,
+    sceneManager,
+    onQualityChange: (mode) => buseoksaBuilder.setQualityMode(mode)
   });
 
   // 5. 플레이어 산사 나그네 및 원격 동시접속자(방당 최대 21명) 매니저 초기화
@@ -178,10 +236,16 @@ function bootstrapApp() {
     propsManager.update(elapsed, dt);
   });
 
+  let firstFrameRendered = false;
   sceneManager.onAfterRender(() => {
     wandererManager.updateVisitorLabels();
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      loadingOverlay.finish();
+    }
   });
 
+  loadingOverlay.setProgress(92, '첫 차경 풍경을 비추는 중...');
   sceneManager.startLoop();
 
   window.wandererManager = wandererManager;
@@ -198,8 +262,13 @@ function bootstrapApp() {
   };
 }
 
+function scheduleBootstrap() {
+  // 초기 로딩 오버레이가 먼저 페인트된 뒤 3D 씬을 초기화하여 체감 먹통 방지
+  requestAnimationFrame(() => bootstrapApp());
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootstrapApp);
+  document.addEventListener('DOMContentLoaded', scheduleBootstrap);
 } else {
-  bootstrapApp();
+  scheduleBootstrap();
 }

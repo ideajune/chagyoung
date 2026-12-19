@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="청풍명월 차경루 — 소백산맥 능선과 소나무 숲이 펼쳐지는 3D 산사 차경 힐링 공간. 바람 소리·물소리와 함께 명상하고 소원 연등을 달아보세요." />
   <meta name="theme-color" content="#07090D" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11,13 +12,34 @@
   <meta name="application-name" content="The Forestay" />
   <link rel="canonical" href="https://theforestay.vercel.app/" />
   <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ko_KR" />
   <meta property="og:url" content="https://theforestay.vercel.app/" />
   <meta property="og:site_name" content="The Forestay" />
-  <meta property="og:title" content="The Forestay" />
+  <meta property="og:title" content="The Forestay — 청풍명월 차경루" />
+  <meta property="og:description" content="소백산맥 능선과 소나무 숲이 펼쳐지는 3D 산사 차경 힐링 공간. 바람 소리·물소리와 함께 잠시 쉬어가세요." />
+  <meta property="og:image" content="https://theforestay.vercel.app/assets/og/og-chakyeong.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="청풍명월 차경루 3D 산사 차경 풍경" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="The Forestay" />
-  <title>The Forestay</title>
-  <link rel="stylesheet" href="styles.css?v=20261219-tea2" />
+  <meta name="twitter:title" content="The Forestay — 청풍명월 차경루" />
+  <meta name="twitter:description" content="소백산맥 능선과 소나무 숲이 펼쳐지는 3D 산사 차경 힐링 공간. 바람 소리·물소리와 함께 잠시 쉬어가세요." />
+  <meta name="twitter:image" content="https://theforestay.vercel.app/assets/og/og-chakyeong.jpg" />
+  <title>The Forestay — 청풍명월 차경루</title>
+  <style>
+    .sansa-loading-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 42%,rgba(34,42,50,.92) 0%,#0b0f14 68%,#07090d 100%);color:#f4f1ea;transition:opacity .7s cubic-bezier(.22,1,.36,1),visibility .7s ease}
+    .sansa-loading-overlay.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+    .sansa-loading-inner{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:340px;width:100%}
+    .sansa-loading-emblem{width:46px;height:46px;border-radius:999px;margin-bottom:20px;background:radial-gradient(circle,#fef3c7 0%,#f59e0b 46%,rgba(245,158,11,0) 74%);box-shadow:0 0 32px rgba(245,158,11,.35);animation:sansaBreath 2.8s ease-in-out infinite}
+    .sansa-loading-eyebrow{font-size:.72rem;letter-spacing:.26em;color:rgba(244,241,234,.54);margin-bottom:10px}
+    .sansa-loading-title{font-family:'Nanum Myeongjo','Batang',serif;font-size:1.18rem;font-weight:700;letter-spacing:.04em;color:#f4f1ea;margin-bottom:18px;word-break:keep-all}
+    .sansa-loading-track{width:100%;max-width:220px;height:2px;border-radius:999px;background:rgba(244,241,234,.14);overflow:hidden;margin-bottom:10px}
+    .sansa-loading-bar{width:14%;height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fef3c7);transition:width .35s cubic-bezier(.22,1,.36,1)}
+    .sansa-loading-status{font-size:.76rem;color:rgba(244,241,234,.58);letter-spacing:.02em}
+    @keyframes sansaBreath{0%,100%{transform:scale(.92);opacity:.78}50%{transform:scale(1.06);opacity:1}}
+  </style>
+  <link rel="stylesheet" href="styles.css?v=20261219-p3" />
   <!-- 공식 오픈소스 Three.js r180 (MIT) Import Map -->
   <script type="importmap">
     {
@@ -30,6 +52,19 @@
 </head>
 <body>
   <main class="app-stage" id="app-stage">
+    <!-- 0. Initial Loading Splash Overlay (0ms First Paint) -->
+    <div class="sansa-loading-overlay" id="sansa-loading-overlay" role="status" aria-live="polite" aria-label="청풍명월 차경루로 들어가는 중">
+      <div class="sansa-loading-inner">
+        <div class="sansa-loading-emblem" aria-hidden="true"></div>
+        <div class="sansa-loading-eyebrow">THE FORESTAY · 淸風明月</div>
+        <div class="sansa-loading-title">청풍명월 차경루로 들어가는 중...</div>
+        <div class="sansa-loading-track" aria-hidden="true">
+          <div class="sansa-loading-bar" id="sansa-loading-bar"></div>
+        </div>
+        <div class="sansa-loading-status" id="sansa-loading-status">산사 공간을 여는 중...</div>
+      </div>
+    </div>
+
     <!-- 1. Fullscreen Real-Time 3D WebGL Viewport -->
     <div id="webgl-container" aria-label="3D 산사 차경 조망 화면"></div>
     <div class="cinematic-vignette"></div>
@@ -188,6 +223,24 @@
           <span class="mixer-val" id="val-ambience">55%</span>
         </div>
         <input class="mixer-slider" id="slider-ambience" type="range" min="0" max="100" value="55" />
+      </div>
+
+      <div class="mixer-divider" aria-hidden="true"></div>
+
+      <div class="quality-section">
+        <div class="mixer-label-line">
+          <span>화면 화질 (저사양 · 절전)</span>
+          <span class="mixer-val" id="val-quality">표준</span>
+        </div>
+        <div class="quality-toggle-row" id="quality-mode-picker" role="radiogroup" aria-label="3D 화면 화질 선택">
+          <button type="button" class="quality-toggle-btn selected" data-quality="standard" role="radio" aria-checked="true">
+            ✨ 표준 화질
+          </button>
+          <button type="button" class="quality-toggle-btn" data-quality="low" role="radio" aria-checked="false">
+            🌿 절전 (저사양)
+          </button>
+        </div>
+        <p class="quality-hint">기기 발열이나 끊김이 느껴지면 절전 모드로 전환하세요.</p>
       </div>
     </aside>
 
@@ -406,6 +459,6 @@
     <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="src/main.js?v=20261219-tea2"></script>
+  <script type="module" src="src/main.js?v=20261219-p3"></script>
 </body>
 </html>

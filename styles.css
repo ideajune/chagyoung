@@ -644,6 +644,110 @@ body.zen-mode .zen-restore-pill {
   color: var(--accent-lantern);
 }
 
+.mixer-divider {
+  height: 1px;
+  margin: 14px 0 12px;
+  background: var(--border-hairline);
+}
+
+.quality-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quality-toggle-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.quality-toggle-btn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.quality-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+
+.quality-toggle-btn.selected {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: var(--border-lantern);
+  color: var(--accent-lantern-core);
+}
+
+.quality-hint {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.webgl-fallback-card {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 42%, rgba(28, 34, 42, 0.96) 0%, #07090d 100%);
+}
+
+.webgl-fallback-inner {
+  max-width: 360px;
+  width: 100%;
+  padding: 26px 22px;
+  border-radius: 18px;
+  background: rgba(14, 17, 23, 0.92);
+  border: 1px solid var(--border-hairline);
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+.webgl-fallback-eyebrow {
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  color: var(--accent-lantern);
+  margin-bottom: 10px;
+}
+
+.webgl-fallback-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+
+.webgl-fallback-desc {
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin-bottom: 18px;
+  word-break: keep-all;
+}
+
+.webgl-fallback-retry-btn {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-lantern);
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--accent-lantern-core);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .mixer-slider {
   -webkit-appearance: none;
   appearance: none;

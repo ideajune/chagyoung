@@ -7,6 +7,7 @@ import { MURYANGSUJEON_CONFIG, COURTYARD_CONFIG } from '../config/worldConfig.js
 import { TextureFactory } from './TextureFactory.js';
 import { buildRealisticPaljakRoof } from './PaljakRoofBuilder.js';
 import { buildTraditionalStoneStaircase } from './StoneStaircaseBuilder.js';
+import { loadCheongpungInteriorImage } from './InteriorImageLoader.js';
 import { SANSA_CORE as C_ENGINE } from '../engine/CoreRuntime.js';
 
 export function buildMuryangsujeonHall(parent, materials, interiorBuilder) {
@@ -570,7 +571,7 @@ export function buildMuryangsujeonHall(parent, materials, interiorBuilder) {
     ceilRafterInst.instanceMatrix.needsUpdate = true;
     sanctGroup.add(ceilRafterInst);
 
-    // 실제 3D 입체 우물천창 — '청광사 내부 이미지.jpg'의 고색 바랜 단청 천창 텍스처 직접 투영
+    // 실제 3D 입체 우물천창 — 정규화된 'assets/interior/cheongpung-interior.webp' 단청 천창 텍스처 투영 (단일 캐시 공유)
     const cofferCanvas = document.createElement('canvas');
     cofferCanvas.width = 512;
     cofferCanvas.height = 256;
@@ -590,21 +591,18 @@ export function buildMuryangsujeonHall(parent, materials, interiorBuilder) {
 
     const cofferDancheongTex = new C_ENGINE.CanvasTexture(cofferCanvas);
     cofferDancheongTex.colorSpace = C_ENGINE.SRGBColorSpace;
-    try {
-      const refCo = new Image();
-      refCo.crossOrigin = 'anonymous';
-      refCo.onload = () => {
+    loadCheongpungInteriorImage()
+      .then((refCo) => {
         const iw = refCo.naturalWidth || refCo.width;
         const ih = refCo.naturalHeight || refCo.height;
         if (!iw || !ih) return;
         cCtx.clearRect(0, 0, 512, 256);
         cCtx.drawImage(refCo, iw * 0.41, ih * 0.045, iw * 0.18, ih * 0.13, 0, 0, 512, 256);
         cofferDancheongTex.needsUpdate = true;
-      };
-      refCo.src = encodeURI('청광사 내부 이미지.jpg');
-    } catch {
-      // 폴백 유지
-    }
+      })
+      .catch(() => {
+        // 폴백 유지
+      });
 
     const cofferWallMat = new C_ENGINE.MeshStandardMaterial({
       map: cofferDancheongTex,

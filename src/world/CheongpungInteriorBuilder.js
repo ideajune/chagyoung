@@ -7,7 +7,7 @@
  */
 
 import { MURYANGSUJEON_CONFIG } from '../config/worldConfig.js';
-
+import { loadCheongpungInteriorImage } from './InteriorImageLoader.js';
 import { SANSA_CORE as C_ENGINE } from '../engine/CoreRuntime.js';
 
 export class CheongpungInteriorBuilder {
@@ -177,11 +177,9 @@ export class CheongpungInteriorBuilder {
     const tex = new C_ENGINE.CanvasTexture(canvas);
     tex.colorSpace = C_ENGINE.SRGBColorSpace;
 
-    // 워크스페이스의 실제 '청광사 내부 이미지.jpg'에서 8폭 역광 한지 수묵 병풍 전체 높이를 정밀 크롭하여 그대로 투영
-    try {
-      const refImg = new Image();
-      refImg.crossOrigin = 'anonymous';
-      refImg.onload = () => {
+    // 정규화된 'assets/interior/cheongpung-interior.webp'에서 8폭 역광 한지 수묵 병풍 전체 높이를 정밀 크롭하여 투영 (단일 캐시 공유)
+    loadCheongpungInteriorImage()
+      .then((refImg) => {
         const iw = refImg.naturalWidth || refImg.width;
         const ih = refImg.naturalHeight || refImg.height;
         if (!iw || !ih) return;
@@ -213,11 +211,10 @@ export class CheongpungInteriorBuilder {
         );
 
         tex.needsUpdate = true;
-      };
-      refImg.src = encodeURI('청광사 내부 이미지.jpg');
-    } catch {
-      // 오프라인/폴백 시 절차적 수묵 텍스처 유지
-    }
+      })
+      .catch(() => {
+        // 오프라인/폴백 시 절차적 수묵 텍스처 유지
+      });
 
     return tex;
   }
