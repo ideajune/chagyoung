@@ -54,6 +54,7 @@ export class WandererManager {
     this.posture = 'walk'; // 'walk' | 'kneel'
 
     this.selfActor = null;
+    this.hasUserMoved = false;
     this.npcWanderers = [];
     this.remotePlayers = new Map();
     this.multiplayerClient = null;
@@ -311,6 +312,7 @@ export class WandererManager {
       });
 
       this.syncNpcVisibility();
+      this.separateSelfFromOverlap();
       this.notifySeatStateChanged();
       return;
     }
@@ -363,6 +365,7 @@ export class WandererManager {
     ) {
       this.notifySeatStateChanged();
     }
+    this.separateSelfFromOverlap();
   }
 
   removeRemotePlayer(peerId) {
@@ -474,6 +477,73 @@ export class WandererManager {
     return group;
   }
 
+  findSafeSpawnPosition(baseX, baseZ, avoidPositions = [], minClearance = 1.25) {
+    const isClear = (x, z) => {
+      if (isPointBlocked(x, z, 0.25)) return false;
+      for (const p of avoidPositions) {
+        if (Math.hypot(x - p.x, z - p.z) < minClearance) return false;
+      }
+      return true;
+    };
+
+    // 1. 박석길 초기 영역 내 랜덤 분산 탐색 (x: ±2.6m, z: -1.1m ~ +1.3m)
+    for (let i = 0; i < 24; i++) {
+      const rx = baseX + (Math.random() * 2 - 1) * 2.6;
+      const rz = baseZ + (Math.random() * 2.4 - 1.1);
+      if (isClear(rx, rz)) {
+        return { x: rx, z: rz };
+      }
+    }
+
+    // 2. 밀집 시 동심원 링 탐색으로 겹침 없는 가장 가까운 빈 자리 확보
+    const startAngle = Math.random() * Math.PI * 2;
+    for (let ring = 1; ring <= 4; ring++) {
+      const radius = minClearance * (0.9 + ring * 0.65);
+      const steps = 12;
+      for (let s = 0; s < steps; s++) {
+        const angle = startAngle + (s / steps) * Math.PI * 2;
+        const cx = baseX + Math.cos(angle) * radius;
+        const cz = baseZ + Math.sin(angle) * radius;
+        if (isClear(cx, cz)) {
+          return { x: cx, z: cz };
+        }
+      }
+    }
+
+    return { x: baseX, z: baseZ };
+  }
+
+  separateSelfFromOverlap() {
+    if (this.hasUserMoved || this.posture !== 'walk' || !this.selfActor?.group) return;
+    if (this.remotePlayers.size === 0) return;
+
+    const selfPos = this.selfActor.group.position;
+    const peerPositions = [];
+    let isOverlapping = false;
+
+    for (const peer of this.remotePlayers.values()) {
+      const p = peer.targetPos || peer.actor?.group?.position;
+      if (!p) continue;
+      peerPositions.push({ x: p.x, z: p.z });
+      if (Math.hypot(selfPos.x - p.x, selfPos.z - p.z) < 1.05) {
+        isOverlapping = true;
+      }
+    }
+
+    if (!isOverlapping) return;
+
+    const initialSpot = WANDERER_SPOTS.buseoksa[0];
+    const safe = this.findSafeSpawnPosition(
+      initialSpot.pos[0],
+      initialSpot.pos[2],
+      peerPositions,
+      1.25
+    );
+    const safeY = getGroundHeightAt(safe.x, safe.z);
+    selfPos.set(safe.x, safeY, safe.z);
+    this.publishImmediateSelfState();
+  }
+
   buildWanderers() {
     if (this.selfActor?.group) {
       this.rootGroup.remove(this.selfActor.group);
@@ -484,17 +554,19 @@ export class WandererManager {
     this.npcWanderers = [];
     this.waypoints = [];
     this.destinationMarker.visible = false;
+    this.hasUserMoved = false;
 
     const spots = WANDERER_SPOTS.buseoksa;
     const initialSpot = spots[0];
     this.currentSpotId = initialSpot.id;
     this.posture = 'walk';
 
-    // 1. 플레이어 나그네 스폰
+    // 1. 플레이어 나그네 스폰 (다중 접속자 Z-fighting 방지를 위해 박석길 영역 내 안전 분산)
     const selfActor = C_ENGINE.createMonk();
     selfActor.group.name = 'PlayerSansaWanderer';
-    const startY = getGroundHeightAt(initialSpot.pos[0], initialSpot.pos[2]);
-    selfActor.group.position.set(initialSpot.pos[0], startY, initialSpot.pos[2]);
+    const spawnXZ = this.findSafeSpawnPosition(initialSpot.pos[0], initialSpot.pos[2]);
+    const startY = getGroundHeightAt(spawnXZ.x, spawnXZ.z);
+    selfActor.group.position.set(spawnXZ.x, startY, spawnXZ.z);
     selfActor.group.rotation.y = initialSpot.facingYaw || 0;
     this.rootGroup.add(selfActor.group);
     this.selfActor = selfActor;
@@ -726,6 +798,7 @@ export class WandererManager {
 
   startJourneyToPoint(targetVec, spotId = null, toastMessage = null, meditateOnArrival = false) {
     if (!this.selfActor) return;
+    this.hasUserMoved = true;
 
     if (!meditateOnArrival) {
       this.pendingHallMeditationOnArrival = false;
@@ -1466,6 +1539,7 @@ export class WandererManager {
     const selfPersonObstacles = this.getOtherCharacterObstacles(this.selfActor);
 
     if (forwardInput !== 0 || strafeInput !== 0) {
+      this.hasUserMoved = true;
       const yaw = this.cameraController.yaw;
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
