@@ -1,8 +1,9 @@
 /**
- * SanSaAudioEngine — 기존 산사 기본 음향(계곡 여울물·산바람·산새) + 4개 구역(마당·차경루, 실내, 연화지, 소원등 정원) 위치 기반 음원 전환 구조
- * - 기본 상태에서는 기존의 계곡 여울물·산바람·산새 단일 음향이 재생됩니다.
- * - 추후 assets/audio/ 폴더에 구역별 MP3/OGG 파일을 넣고 zoneAudioUrls에 경로를 지정하면,
- *   해당 구역 진입 시 자동으로 부드럽게 크로스페이드되며 전환됩니다.
+ * SanSaAudioEngine — 4개 구역(마당·차경루, 실내, 연화지, 소원등 정원) 위치 기반 배경음 엔진
+ * - assets/audio/ 의 구역별 실제 녹음 음원을 캐릭터 위치에 따라 부드럽게 크로스페이드합니다.
+ * - 음원은 등전력 크로스페이드 루프로 이음매 없이 반복되며, 구역 간 음량은 자동 보정됩니다.
+ * - 전용 음원이 없는 구역은 기본 합성음(여울물·산바람·산새)으로 채워집니다.
+ *   (실내는 마당 음원을 먹먹하게 깐 '창호 너머 바깥 소리'를 사용)
  */
 
 import {
@@ -16,25 +17,25 @@ export const AUDIO_ZONE_META = {
     id: 'courtyard',
     icon: '🏞️',
     label: '마당 · 차경루',
-    desc: '산바람과 여울 물소리 · 산새 소리'
+    desc: '숲을 스치는 바람과 산새 소리'
   },
   indoor: {
     id: 'indoor',
     icon: '🏯',
     label: '청풍명월 실내',
-    desc: '실내 구역 (추후 전용 음원 연동 가능)'
+    desc: '창호 너머 은은하게 들리는 바깥 숲소리'
   },
   yeonhwaji: {
     id: 'yeonhwaji',
     icon: '💧',
     label: '연화지 · 청풍교',
-    desc: '연화지 구역 (추후 전용 음원 연동 가능)'
+    desc: '맑게 흐르는 시냇물 소리'
   },
   wishGarden: {
     id: 'wishGarden',
     icon: '🏮',
     label: '소원등 정원',
-    desc: '소원등 정원 구역 (추후 전용 음원 연동 가능)'
+    desc: '여름밤 풀벌레 소리'
   }
 };
 
@@ -76,16 +77,34 @@ export class SanSaAudioEngine {
     this._lastPosX = null;
     this._lastPosZ = null;
 
-    // 추후 사용자가 직접 구한 구역별 음원(MP3/OGG) 경로를 넣으면 자동으로 위치 기반 크로스페이드 연동됩니다.
-    // 예: courtyard: 'assets/audio/courtyard.mp3'
+    // 구역별 실제 녹음 음원 (출처·라이선스: ASSETS_LICENSE.md 참고)
+    // 지정된 구역은 위치 기반으로 부드럽게 크로스페이드되며, null인 구역은 기본 합성음을 사용합니다.
     this.zoneAudioUrls = {
-      courtyard: null,
+      courtyard: 'assets/audio/courtyard-forest-birds.mp3',
       indoor: null,
-      yeonhwaji: null,
-      wishGarden: null
+      yeonhwaji: 'assets/audio/yeonhwaji-stream.mp3',
+      wishGarden: 'assets/audio/wishgarden-night-insects.mp3'
     };
+    // 구역별 상대 믹스 레벨 (음원 간 체감 음량 균형)
+    this.zoneMixLevels = {
+      courtyard: 0.9,
+      indoor: 0.9,
+      yeonhwaji: 0.85,
+      wishGarden: 0.8
+    };
+    // 실내 전용 음원이 없을 때: 마당 음원을 저역 통과 필터로 먹먹하게 깔아 '창호 너머 바깥 소리'로 사용
+    this.indoorBleedLevel = 0.38;
+    this.indoorBleedCutoffHz = 900;
+    this.loopCrossfadeSec = 4.0;
+    // 음원 파일은 약 -25 dBFS RMS로 사전 정규화되어 있으며, 런타임에서 미세 보정만 수행
+    this.targetRms = 0.056;
+
     this.realZoneGains = {};
-    this.realZoneSources = {};
+    this.realZoneBuses = {};
+    this.realZoneTrims = {};
+    this.realZoneLoopers = {};
+    this.indoorBleedGain = null;
+    this._customCoverage = 0;
     this.realZoneLoaded = {
       courtyard: false,
       indoor: false,
@@ -112,7 +131,7 @@ export class SanSaAudioEngine {
   }
 
   /**
-   * 추후 구역별 음원 파일을 연결할 때 사용합니다.
+   * 구역별 음원 파일을 교체/연결할 때 사용합니다.
    * @param {'courtyard'|'indoor'|'yeonhwaji'|'wishGarden'} zoneId
    * @param {string|null} url
    */
@@ -120,13 +139,7 @@ export class SanSaAudioEngine {
     if (!(zoneId in this.zoneWeights)) return;
     this.zoneAudioUrls[zoneId] = url || null;
     this.realZoneLoaded[zoneId] = false;
-
-    if (this.realZoneSources[zoneId]) {
-      try {
-        this.realZoneSources[zoneId].stop();
-      } catch {}
-      delete this.realZoneSources[zoneId];
-    }
+    this.stopZoneLooper(zoneId);
 
     if (url && this.ctx) {
       this.loadZoneAudioTrack(zoneId, url);
@@ -147,6 +160,146 @@ export class SanSaAudioEngine {
     );
   }
 
+  /**
+   * 음원의 RMS/피크를 분석해 구역 간 체감 음량을 맞추는 보정 배율을 계산합니다.
+   */
+  computeLoudnessTrim(audioBuf, mixLevel) {
+    const step = Math.max(1, Math.floor(audioBuf.sampleRate / 4000));
+    let sumSq = 0;
+    let count = 0;
+    let peak = 0;
+    for (let ch = 0; ch < audioBuf.numberOfChannels; ch++) {
+      const data = audioBuf.getChannelData(ch);
+      for (let i = 0; i < data.length; i += step) {
+        const v = data[i];
+        sumSq += v * v;
+        count++;
+        const a = Math.abs(v);
+        if (a > peak) peak = a;
+      }
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, count));
+    if (!(rms > 1e-5)) return 1;
+    let trim = this.targetRms / rms;
+    // 슬라이더 최대(1.0)에서도 클리핑되지 않도록 피크 기준 상한 적용
+    const maxByPeak = 0.98 / (0.9 * mixLevel * Math.max(peak, 1e-3));
+    trim = Math.min(trim, maxByPeak);
+    return Math.max(0.25, Math.min(4.0, trim));
+  }
+
+  /**
+   * 구역 전용 버스(bus) → 구역 게인 → 마스터 순으로 연결합니다.
+   * 마당 음원은 추가로 저역 통과 필터를 거쳐 실내 '먹먹한 바깥 소리' 게인에도 연결됩니다.
+   */
+  ensureZoneChain(zoneId) {
+    let bus = this.realZoneBuses[zoneId];
+    if (bus) return bus;
+
+    const gainNode = this.ctx.createGain();
+    gainNode.gain.value = 0;
+    gainNode.connect(this.masterGain);
+    this.realZoneGains[zoneId] = gainNode;
+
+    bus = this.ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(gainNode);
+    this.realZoneBuses[zoneId] = bus;
+
+    if (zoneId === 'courtyard') {
+      const muffle = this.ctx.createBiquadFilter();
+      muffle.type = 'lowpass';
+      muffle.frequency.value = this.indoorBleedCutoffHz;
+      muffle.Q.value = 0.5;
+      this.indoorBleedGain = this.ctx.createGain();
+      this.indoorBleedGain.gain.value = 0;
+      bus.connect(muffle);
+      muffle.connect(this.indoorBleedGain);
+      this.indoorBleedGain.connect(this.masterGain);
+    }
+    return bus;
+  }
+
+  /**
+   * 녹음 음원을 이음매 없이 반복 재생합니다.
+   * 각 회차의 끝부분과 다음 회차의 시작부분을 등전력(equal-power) 커브로 겹쳐
+   * 루프 지점에서 '툭' 끊기거나 튀는 소리가 나지 않게 합니다.
+   */
+  startZoneLooper(zoneId, audioBuf) {
+    this.stopZoneLooper(zoneId);
+    const bus = this.ensureZoneChain(zoneId);
+
+    // MP3 인코더 패딩(앞뒤 무음) 구간을 건너뛴 실제 재생 구간
+    const headTrim = Math.min(0.06, audioBuf.duration * 0.01);
+    const segStart = headTrim;
+    const segLen = Math.max(1, audioBuf.duration - headTrim * 2);
+    const xfade = Math.min(this.loopCrossfadeSec, segLen * 0.25);
+
+    const curveLen = 128;
+    const fadeIn = new Float32Array(curveLen);
+    const fadeOut = new Float32Array(curveLen);
+    for (let i = 0; i < curveLen; i++) {
+      const t = i / (curveLen - 1);
+      fadeIn[i] = Math.sin(t * Math.PI * 0.5);
+      fadeOut[i] = Math.cos(t * Math.PI * 0.5);
+    }
+
+    const looper = { sources: new Set(), nextStart: 0, stopped: false };
+    this.realZoneLoopers[zoneId] = looper;
+
+    const scheduleIteration = (isFirst) => {
+      if (looper.stopped || !this.ctx) return;
+      const t0 = Math.max(looper.nextStart, this.ctx.currentTime + 0.05);
+      const tEnd = t0 + segLen;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = audioBuf;
+      const env = this.ctx.createGain();
+      src.connect(env);
+      env.connect(bus);
+
+      if (isFirst) {
+        env.gain.setValueAtTime(1, t0);
+      } else {
+        env.gain.setValueAtTime(0, t0);
+        env.gain.setValueCurveAtTime(fadeIn, t0, xfade);
+      }
+      env.gain.setValueAtTime(1, tEnd - xfade);
+      env.gain.setValueCurveAtTime(fadeOut, tEnd - xfade, xfade);
+
+      src.start(t0, segStart, segLen);
+      src.stop(tEnd + 0.05);
+      looper.sources.add(src);
+      looper.nextStart = tEnd - xfade;
+
+      // 현재 회차가 끝날 때 다음-다음 회차를 예약 → 항상 1회차 이상 앞서 예약된 상태 유지
+      // (백그라운드 탭의 타이머 지연에도 끊기지 않도록 setTimeout 대신 오디오 onended 사용)
+      src.onended = () => {
+        looper.sources.delete(src);
+        try {
+          env.disconnect();
+        } catch {}
+        scheduleIteration(false);
+      };
+    };
+
+    scheduleIteration(true);
+    scheduleIteration(false);
+  }
+
+  stopZoneLooper(zoneId) {
+    const looper = this.realZoneLoopers[zoneId];
+    if (!looper) return;
+    looper.stopped = true;
+    looper.sources.forEach((src) => {
+      src.onended = null;
+      try {
+        src.stop();
+      } catch {}
+    });
+    looper.sources.clear();
+    delete this.realZoneLoopers[zoneId];
+  }
+
   async loadZoneAudioTrack(zoneId, url) {
     if (!this.ctx || !url) return;
     try {
@@ -154,32 +307,14 @@ export class SanSaAudioEngine {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const arrayBuf = await res.arrayBuffer();
       const audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+      // 로드 도중 다른 음원으로 교체된 경우 무시
+      if (this.zoneAudioUrls[zoneId] !== url) return;
 
-      if (this.realZoneSources[zoneId]) {
-        try {
-          this.realZoneSources[zoneId].stop();
-        } catch {}
-      }
-
-      let gainNode = this.realZoneGains[zoneId];
-      if (!gainNode) {
-        gainNode = this.ctx.createGain();
-        gainNode.gain.value = 0;
-        gainNode.connect(this.masterGain);
-        this.realZoneGains[zoneId] = gainNode;
-      }
-
-      const src = this.ctx.createBufferSource();
-      src.buffer = audioBuf;
-      src.loop = true;
-      if (audioBuf.duration > 1.0) {
-        src.loopStart = 0.04;
-        src.loopEnd = Math.max(0.5, audioBuf.duration - 0.04);
-      }
-      src.connect(gainNode);
-      src.start(0, 0.04);
-
-      this.realZoneSources[zoneId] = src;
+      this.realZoneTrims[zoneId] = this.computeLoudnessTrim(
+        audioBuf,
+        this.zoneMixLevels[zoneId] ?? 0.9
+      );
+      this.startZoneLooper(zoneId, audioBuf);
       this.realZoneLoaded[zoneId] = true;
       this.updateContinuousVolumes(0.8);
     } catch (err) {
@@ -407,8 +542,8 @@ export class SanSaAudioEngine {
 
   playMountainBirdCall() {
     if (!this.isPlaying || !this.ctx || this.ctx.state !== 'running') return;
-    // 현재 구역에 사용자 지정 음원이 로드되어 재생 중이면 합성 산새 소리를 생략
-    if (this.realZoneLoaded[this.activeZone]) return;
+    // 현재 위치가 실제 녹음 음원(또는 실내 먹먹한 바깥 소리)으로 채워져 있으면 합성 산새 소리를 생략
+    if (this.realZoneLoaded[this.activeZone] || this._customCoverage >= 0.5) return;
 
     const ambientLevel = Math.max(this.windLevel, this.waterLevel, 0.35);
     if (ambientLevel <= 0.02) return;
@@ -691,7 +826,7 @@ export class SanSaAudioEngine {
     const w = this.zoneWeights;
     let customCoverage = 0;
 
-    // 추후 구역별 MP3/OGG 음원이 지정된 구역만 해당 가중치대로 부드럽게 크로스페이드 재생
+    // 실제 녹음 음원이 로드된 구역만 위치 가중치대로 부드럽게 크로스페이드 재생
     ['courtyard', 'indoor', 'yeonhwaji', 'wishGarden'].forEach((zoneId) => {
       const gainNode = this.realZoneGains[zoneId];
       if (!gainNode || !this.realZoneLoaded[zoneId]) return;
@@ -703,10 +838,27 @@ export class SanSaAudioEngine {
           : zoneId === 'courtyard'
             ? this.windLevel
             : this.ambienceLevel;
-      gainNode.gain.setTargetAtTime(sliderScale * 0.90 * weight, now, timeConstant);
+      const trim = this.realZoneTrims[zoneId] ?? 1;
+      const mix = this.zoneMixLevels[zoneId] ?? 0.9;
+      gainNode.gain.setTargetAtTime(sliderScale * 0.90 * mix * trim * weight, now, timeConstant);
     });
 
-    // 사용자 음원이 없는 구역(기본 상태: 전체 100%)은 기존의 단일 여울물·산바람·산새 음향을 그대로 유지
+    // 실내 전용 음원이 없으면 마당 음원을 먹먹하게(저역 통과) 깔아 '창호 너머 바깥 소리'로 채움
+    if (this.indoorBleedGain) {
+      const useBleed = this.realZoneLoaded.courtyard && !this.realZoneLoaded.indoor;
+      const wIndoor = useBleed ? w.indoor || 0 : 0;
+      if (useBleed) customCoverage += wIndoor;
+      const trim = this.realZoneTrims.courtyard ?? 1;
+      const mix = this.zoneMixLevels.courtyard ?? 0.9;
+      this.indoorBleedGain.gain.setTargetAtTime(
+        this.windLevel * 0.90 * mix * trim * this.indoorBleedLevel * wIndoor,
+        now,
+        timeConstant
+      );
+    }
+    this._customCoverage = customCoverage;
+
+    // 실제 음원이 없는 구역은 기존 합성 여울물·산바람 음향으로 채움
     const defaultMix = clamp01(1.0 - customCoverage);
     this.waterGain.gain.setTargetAtTime(this.waterLevel * 0.24 * defaultMix, now, timeConstant);
     this.windGain.gain.setTargetAtTime(this.windLevel * 0.28 * defaultMix, now, timeConstant);
