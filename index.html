@@ -229,11 +229,11 @@
         <button class="wish-nav-btn" id="next-wish-btn" type="button" title="다음 연등으로 이동" aria-label="다음 연등">›</button>
       </div>
       <div class="wish-card-extra">
-        <button class="wish-extra-btn" id="copy-wish-link-btn" type="button" title="이 연등으로 바로 오는 링크 복사">
-          🔗 연등 링크 복사
+        <button class="wish-extra-btn is-owner" id="copy-owner-link-btn" type="button" title="주인 열쇠가 담긴 링크 — 나만 보관하세요. 다른 기기에서 열면 내 연등으로 자동 인식됩니다." hidden>
+          📌 나에게 저장 링크
         </button>
-        <button class="wish-extra-btn is-claim" id="claim-wish-btn" type="button" hidden>
-          ⭐ 내 연등에 담기
+        <button class="wish-extra-btn" id="copy-wish-link-btn" type="button" title="친구에게 보낼 공유용 링크 (내 연등으로 인식되지 않음)">
+          🔗 공유 링크
         </button>
       </div>
     </article>
@@ -246,7 +246,7 @@
       </div>
       <p class="mixer-subtitle">누르면 처마에 걸린 내 연등으로 바로 날아갑니다.</p>
       <ul class="my-wishes-list" id="my-wishes-list"></ul>
-      <p class="my-wishes-hint">다른 기기에서는 연등 카드의 <b>🔗 연등 링크 복사</b>로 저장해 둔 링크를 열면 찾을 수 있어요.</p>
+      <p class="my-wishes-hint">다른 기기에서는 연등 카드의 <b>📌 나에게 저장 링크</b>를 카톡 "나에게 보내기"로 보내 두었다가 열면, 내 연등으로 자동 인식돼요.</p>
     </aside>
 
     <!-- 8. Write Wish Lantern Modal (차경루 소원 연등 적어 달기) -->
@@ -445,6 +445,6 @@
     <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="src/main.js?v=20261220-mywish"></script>
+  <script type="module" src="src/main.js?v=20261220-ownerkey"></script>
 </body>
 </html>

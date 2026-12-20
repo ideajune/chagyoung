@@ -41,6 +41,65 @@ export class WishStore {
     this.wishes = this.loadWishes();
     this.likedWishIds = this.loadLikedWishes();
     this.myWishIds = this.loadMyWishIds();
+    this.myWishKeys = this.loadMyWishKeys();
+  }
+
+  /* ---------- 주인 열쇠 (로그인 없이 다른 기기에서도 내 연등 인식) ----------
+   * 작성 시 무작위 열쇠를 만들어 이 기기에만 보관하고, DB에는 SHA-256 해시만 저장.
+   * '나에게 저장 링크'(?wish=ID&key=열쇠)로 열면 해시를 비교해 내 연등으로 자동 등록.
+   */
+
+  static createOwnerKey() {
+    try {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      let bin = '';
+      bytes.forEach((b) => {
+        bin += String.fromCharCode(b);
+      });
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    } catch {
+      return null;
+    }
+  }
+
+  static async hashOwnerKey(key) {
+    if (!key || !globalThis.crypto?.subtle) return null;
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return null;
+    }
+  }
+
+  static isValidOwnerKey(key) {
+    return typeof key === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(key);
+  }
+
+  loadMyWishKeys() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEYS.MY_WISH_KEYS) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch {
+      // ignore
+    }
+    return {};
+  }
+
+  getMyWishKey(wishId) {
+    const key = this.myWishKeys[wishId];
+    return WishStore.isValidOwnerKey(key) ? key : null;
+  }
+
+  setMyWishKey(wishId, key) {
+    if (!wishId || !WishStore.isValidOwnerKey(key)) return;
+    this.myWishKeys[wishId] = key;
+    try {
+      localStorage.setItem(STORAGE_KEYS.MY_WISH_KEYS, JSON.stringify(this.myWishKeys));
+    } catch {
+      // ignore
+    }
   }
 
   loadMyWishIds() {
@@ -66,7 +125,7 @@ export class WishStore {
     return this.myWishIds.includes(wishId);
   }
 
-  /** 내 연등으로 등록 (작성 시 자동, 링크로 열람 시 수동 등록) */
+  /** 내 연등으로 등록 (작성 시 자동, 주인 열쇠 링크 확인 시 자동) */
   addMyWishId(wishId) {
     if (!wishId || this.isMine(wishId)) return false;
     this.myWishIds.push(wishId);
@@ -222,6 +281,8 @@ export class WishStore {
     this.wishes.push(newWish);
     this.saveWishes();
     this.addMyWishId(newWish.id);
+    const ownerKey = WishStore.createOwnerKey();
+    if (ownerKey) this.setMyWishKey(newWish.id, ownerKey);
     return newWish;
   }
 

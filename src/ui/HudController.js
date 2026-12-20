@@ -3,6 +3,7 @@
  */
 
 import { SPACE_META, TEA_SUPPORT_CONFIG, LANTERN_COLORS } from '../config/constants.js';
+import { WishStore } from './WishStore.js';
 
 export class HudController {
   constructor({ wishStore, propsManager, cameraController, audioEngine }) {
@@ -20,9 +21,10 @@ export class HudController {
     this.breathGuideTimer = null;
     this.toastTimeout = null;
 
-    // ?wish=연등ID 공유 링크 진입 처리 상태
-    this.deepLinkWishId = this.readDeepLinkWishId();
-    this.linkedWishId = null;
+    // ?wish=연등ID(&key=주인열쇠) 링크 진입 처리 상태
+    this.deepLinkWishId = this.readDeepLinkParam('wish');
+    const linkKey = this.readDeepLinkParam('key');
+    this.deepLinkOwnerKey = WishStore.isValidOwnerKey(linkKey) ? linkKey : null;
     this.deepLinkTimers = [];
 
     this.bindAudioControls();
@@ -106,20 +108,33 @@ export class HudController {
      내 연등 찾기 (내 연등 목록 · 연등 링크 · ?wish= 진입)
      ------------------------------------------------------------------ */
 
-  readDeepLinkWishId() {
+  readDeepLinkParam(name) {
     try {
-      const id = new URLSearchParams(window.location.search).get('wish');
-      return id ? id.trim().slice(0, 64) : null;
+      const value = new URLSearchParams(window.location.search).get(name);
+      return value ? value.trim().slice(0, 64) : null;
     } catch {
       return null;
     }
   }
 
-  buildWishLink(wishId) {
+  /** 주소창에서 주인 열쇠를 지워, 주소창 복사로 열쇠가 실수로 퍼지는 것을 방지 */
+  stripOwnerKeyFromAddressBar() {
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('key')) return;
+      url.searchParams.delete('key');
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch {
+      // ignore
+    }
+  }
+
+  buildWishLink(wishId, ownerKey = null) {
     const url = new URL(window.location.href);
     url.search = '';
     url.hash = '';
     url.searchParams.set('wish', wishId);
+    if (ownerKey) url.searchParams.set('key', ownerKey);
     return url.toString();
   }
 
@@ -148,36 +163,41 @@ export class HudController {
     }
   }
 
-  async handleCopyWishLink() {
+  /** kind: 'owner' = 주인 열쇠 포함(나에게 저장용) · 'share' = 공유용 */
+  async handleCopyWishLink(kind) {
     if (!this.activeWishId) return;
-    const link = this.buildWishLink(this.activeWishId);
+    const ownerKey = kind === 'owner' ? this.wishStore.getMyWishKey(this.activeWishId) : null;
+    if (kind === 'owner' && !ownerKey) return;
+
+    const link = this.buildWishLink(this.activeWishId, ownerKey);
     const ok = await this.copyText(link);
-    const btn = document.getElementById('copy-wish-link-btn');
+    const btn = document.getElementById(kind === 'owner' ? 'copy-owner-link-btn' : 'copy-wish-link-btn');
     if (ok) {
+      this.resetCopyLinkButtons();
       if (btn) {
-        btn.textContent = '✅ 링크가 복사되었어요';
+        btn.textContent = '✅ 복사되었어요';
         btn.classList.add('is-copied');
       }
-      this.showToast('🔗 연등 링크를 복사했어요. 카톡 "나에게 보내기"로 저장해 두면 언제든 찾아올 수 있어요.');
+      this.showToast(
+        kind === 'owner'
+          ? '📌 나에게 저장 링크를 복사했어요. 카톡 "나에게 보내기"로 보관하세요. 이 링크는 남에게 보내지 마세요!'
+          : '🔗 공유 링크를 복사했어요. 친구에게 보내면 이 연등으로 바로 찾아와요.'
+      );
     } else {
       window.prompt('아래 연등 링크를 복사해 두세요.', link);
     }
   }
 
-  resetCopyLinkButton() {
-    const btn = document.getElementById('copy-wish-link-btn');
-    if (!btn) return;
-    btn.textContent = '🔗 연등 링크 복사';
-    btn.classList.remove('is-copied');
-  }
-
-  handleClaimWish() {
-    if (!this.activeWishId) return;
-    if (this.wishStore.addMyWishId(this.activeWishId)) {
-      this.sync3DLanterns();
-      this.propsManager.setActiveLantern(this.activeWishId);
-      this.updateReaderOwnershipUI(this.activeWishId);
-      this.showToast('⭐ 내 연등에 담았어요. 이제 이 기기에서도 "내 연등"으로 바로 찾을 수 있어요.');
+  resetCopyLinkButtons() {
+    const ownerBtn = document.getElementById('copy-owner-link-btn');
+    if (ownerBtn) {
+      ownerBtn.textContent = '📌 나에게 저장 링크';
+      ownerBtn.classList.remove('is-copied');
+    }
+    const shareBtn = document.getElementById('copy-wish-link-btn');
+    if (shareBtn) {
+      shareBtn.textContent = '🔗 공유 링크';
+      shareBtn.classList.remove('is-copied');
     }
   }
 
@@ -185,8 +205,37 @@ export class HudController {
     const isMine = this.wishStore.isMine(wishId);
     const badge = document.getElementById('reader-mine-badge');
     if (badge) badge.hidden = !isMine;
-    const claimBtn = document.getElementById('claim-wish-btn');
-    if (claimBtn) claimBtn.hidden = isMine || wishId !== this.linkedWishId;
+    const ownerBtn = document.getElementById('copy-owner-link-btn');
+    if (ownerBtn) ownerBtn.hidden = !(isMine && this.wishStore.getMyWishKey(wishId));
+  }
+
+  /** ?wish=ID&key=열쇠 진입 시: 열쇠 해시를 DB의 owner_hash와 비교해 내 연등으로 자동 등록 */
+  async verifyOwnerKeyFromLink(wishId, ownerKey) {
+    this.stripOwnerKeyFromAddressBar();
+
+    if (this.wishStore.isMine(wishId)) {
+      if (!this.wishStore.getMyWishKey(wishId)) this.wishStore.setMyWishKey(wishId, ownerKey);
+      this.updateReaderOwnershipUI(wishId);
+      return;
+    }
+
+    const [linkHash, storedHash] = await Promise.all([
+      WishStore.hashOwnerKey(ownerKey),
+      this.multiplayerClient?.fetchWishOwnerHash?.(wishId)
+    ]);
+
+    if (linkHash && storedHash && linkHash === storedHash) {
+      this.wishStore.addMyWishId(wishId);
+      this.wishStore.setMyWishKey(wishId, ownerKey);
+      this.sync3DLanterns();
+      this.propsManager.setActiveLantern(this.activeWishId);
+      if (this.activeWishId === wishId) this.updateReaderOwnershipUI(wishId);
+      this.showToast('⭐ 주인 열쇠가 확인되었어요. 이 기기에서도 내 연등으로 등록했어요.');
+    } else if (!storedHash) {
+      this.showToast('🏮 이 연등은 주인 확인 정보가 없어 내 연등으로 등록할 수 없어요.');
+    } else {
+      this.showToast('🏮 주인 열쇠가 맞지 않아요. 링크가 잘렸는지 확인해 주세요.');
+    }
   }
 
   bindMyWishesControls() {
@@ -200,11 +249,11 @@ export class HudController {
       .getElementById('close-my-wishes-btn')
       ?.addEventListener('click', () => this.toggleMyWishesPanel(false));
     document
-      .getElementById('copy-wish-link-btn')
-      ?.addEventListener('click', () => this.handleCopyWishLink());
+      .getElementById('copy-owner-link-btn')
+      ?.addEventListener('click', () => this.handleCopyWishLink('owner'));
     document
-      .getElementById('claim-wish-btn')
-      ?.addEventListener('click', () => this.handleClaimWish());
+      .getElementById('copy-wish-link-btn')
+      ?.addEventListener('click', () => this.handleCopyWishLink('share'));
   }
 
   toggleMyWishesPanel(forceState) {
@@ -293,6 +342,8 @@ export class HudController {
       setTimeout(() => {
         if (this.deepLinkWishId !== targetId) return;
         this.deepLinkWishId = null;
+        this.deepLinkOwnerKey = null;
+        this.stripOwnerKeyFromAddressBar();
         this.showToast('🏮 링크의 연등을 찾지 못했어요. 오래되어 내려졌거나 주소가 잘못되었을 수 있어요.');
       }, 9000)
     );
@@ -306,14 +357,21 @@ export class HudController {
     this.deepLinkTimers.forEach((t) => clearTimeout(t));
     this.deepLinkTimers = [];
 
-    this.linkedWishId = targetId;
+    const ownerKey = this.deepLinkOwnerKey;
+    this.deepLinkOwnerKey = null;
+
     this.openWishReader(targetId);
     this.propsManager.spawnHapjangParticles3D(targetId);
-    this.showToast(
-      this.wishStore.isMine(targetId)
-        ? '⭐ 내 연등을 찾았어요.'
-        : '🏮 링크로 전해진 연등입니다. 마음을 보태 합장해 보세요.'
-    );
+
+    if (this.wishStore.isMine(targetId)) {
+      this.showToast('⭐ 내 연등을 찾았어요.');
+    } else if (ownerKey) {
+      this.showToast('🔑 주인 열쇠를 확인하고 있어요…');
+    } else {
+      this.showToast('🏮 링크로 전해진 연등입니다. 마음을 보태 합장해 보세요.');
+    }
+
+    if (ownerKey) this.verifyOwnerKeyFromLink(targetId, ownerKey);
     return true;
   }
 
@@ -346,7 +404,7 @@ export class HudController {
     hapjangBtn?.classList.toggle('pressed', this.wishStore.isLiked(wish.id));
 
     this.updateReaderOwnershipUI(wish.id);
-    this.resetCopyLinkButton();
+    this.resetCopyLinkButtons();
 
     document.getElementById('wish-reader-card')?.classList.add('open');
   }
@@ -427,7 +485,11 @@ export class HudController {
       text
     });
 
-    this.multiplayerClient?.publishWishAdded(newWish);
+    // 주인 열쇠는 이 기기에만 보관하고 DB에는 SHA-256 해시만 함께 저장
+    const ownerKey = this.wishStore.getMyWishKey(newWish.id);
+    WishStore.hashOwnerKey(ownerKey)
+      .catch(() => null)
+      .then((ownerHash) => this.multiplayerClient?.publishWishAdded(newWish, { ownerHash }));
 
     // 새 연등을 처마에 즉시 걸고(이전엔 새로고침 전까지 3D에 보이지 않았음) 내 연등 목록 갱신
     this.sync3DLanterns();
@@ -440,7 +502,7 @@ export class HudController {
     this.closeWriteModal();
     this.openWishReader(newWish.id);
     this.propsManager.spawnHapjangParticles3D(newWish.id);
-    this.showToast('🏮 연등이 밝혀졌어요! "🔗 연등 링크 복사"로 저장해 두면 다른 기기에서도 찾을 수 있어요.');
+    this.showToast('🏮 연등이 밝혀졌어요! "📌 나에게 저장 링크"를 카톡 나에게 보내 두면 다른 기기에서도 내 연등으로 인식돼요.');
   }
 
   handleRemoteWishesSync(remoteWishes) {

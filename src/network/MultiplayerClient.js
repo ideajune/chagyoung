@@ -420,9 +420,9 @@ export class MultiplayerClient {
     this.transport?.sendAction(actionType, payload);
   }
 
-  publishWishAdded(wish) {
+  publishWishAdded(wish, meta = {}) {
     if (!wish) return;
-    this.transport?.publishWishAdded(wish);
+    this.transport?.publishWishAdded(wish, meta);
   }
 
   publishWishHapjang(wishId, hapjang) {
@@ -435,6 +435,28 @@ export class MultiplayerClient {
     if (!wishId || typeof this.transport?.fetchWishById !== 'function') return null;
     try {
       return await this.transport.fetchWishById(wishId);
+    } catch {
+      return null;
+    }
+  }
+
+  /** 주인 열쇠 링크 확인용 owner_hash 단건 조회 (지원 transport만, 미지원 시 null) */
+  async fetchWishOwnerHash(wishId, { timeoutMs = 15000 } = {}) {
+    if (!wishId) return null;
+    // 기본 연등은 Supabase 연결 전에 바로 찾아지므로, 연결(재시도 포함)이 끝날 때까지 잠시 기다린다
+    if (NETWORK_CONFIG.supabaseUrl && NETWORK_CONFIG.supabaseAnonKey) {
+      const deadline = Date.now() + timeoutMs;
+      while (
+        typeof this.transport?.fetchWishOwnerHash !== 'function' &&
+        !this.intentionalClose &&
+        Date.now() < deadline
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
+    if (typeof this.transport?.fetchWishOwnerHash !== 'function') return null;
+    try {
+      return await this.transport.fetchWishOwnerHash(wishId);
     } catch {
       return null;
     }

@@ -98,6 +98,21 @@ export class SupabaseTransport {
     return data || null;
   }
 
+  /** 주인 열쇠 확인용: 해당 연등 1건의 owner_hash만 조회 (일괄 로드에는 포함하지 않음) */
+  async fetchWishOwnerHash(wishId) {
+    if (!this.supabase || !wishId) return null;
+    const { data, error } = await this.supabase
+      .from('wishes')
+      .select('owner_hash')
+      .eq('id', wishId)
+      .maybeSingle();
+    if (error) {
+      console.warn('[Supabase] 주인 열쇠 조회 실패:', error.message);
+      return null;
+    }
+    return data?.owner_hash || null;
+  }
+
   async joinRoom(targetRoomId) {
     if (!this.supabase) return;
     if (this.channel) {
@@ -419,7 +434,7 @@ export class SupabaseTransport {
     });
   }
 
-  publishWishAdded(wish) {
+  publishWishAdded(wish, { ownerHash = null } = {}) {
     if (this.channel) {
       this.channel.send({
         type: 'broadcast',
@@ -428,24 +443,32 @@ export class SupabaseTransport {
       });
     }
     if (this.supabase && wish?.id) {
-      this.supabase
-        .from('wishes')
-        .insert({
-          id: wish.id,
-          space: 'cheongpungsa',
-          color: wish.color || 'amber',
-          author: String(wish.author || '산사 나그네').slice(0, 30),
-          tag: String(wish.tag || '마음 평안').slice(0, 30),
-          text: String(wish.text || '').slice(0, 200),
-          date: wish.date || '',
-          hapjang: 1
-        })
-        .then(({ error }) => {
-          if (error) {
-            console.warn('[Supabase] 소원 저장 실패:', error.message);
-          }
-        })
-        .catch(() => {});
+      const row = {
+        id: wish.id,
+        space: 'cheongpungsa',
+        color: wish.color || 'amber',
+        author: String(wish.author || '산사 나그네').slice(0, 30),
+        tag: String(wish.tag || '마음 평안').slice(0, 30),
+        text: String(wish.text || '').slice(0, 200),
+        date: wish.date || '',
+        hapjang: 1
+      };
+      const validHash = typeof ownerHash === 'string' && /^[0-9a-f]{64}$/.test(ownerHash);
+
+      const insertRow = async (withOwner) => {
+        const { error } = await this.supabase
+          .from('wishes')
+          .insert(withOwner ? { ...row, owner_hash: ownerHash } : row);
+        if (!error) return;
+        // owner_hash 열이 아직 없으면(마이그레이션 전) 열쇠 없이 저장해 연등 유실 방지
+        if (withOwner && /owner_hash/i.test(error.message || '')) {
+          console.warn('[Supabase] owner_hash 열 없음 → 주인 열쇠 없이 저장합니다.');
+          await insertRow(false);
+          return;
+        }
+        console.warn('[Supabase] 소원 저장 실패:', error.message);
+      };
+      insertRow(validHash).catch(() => {});
     }
   }
 
