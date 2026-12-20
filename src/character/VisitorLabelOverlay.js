@@ -1,8 +1,9 @@
 /**
- * VisitorLabelOverlay — 3D 캐릭터 삿갓 상단 닉네임 DOM 투영 및 화면 탭 리플 오버레이 관리
+ * VisitorLabelOverlay — 3D 캐릭터 삿갓 상단 호(號) 닉네임 DOM 투영, 한자·뜻풀이 툴팁 및 화면 탭 리플 오버레이 관리
  */
 
 import { SANSA_CORE as C_ENGINE } from '../engine/CoreRuntime.js';
+import { describeHoName } from '../config/hoNaming.js';
 
 export class VisitorLabelOverlay {
   constructor(sceneManager) {
@@ -28,24 +29,79 @@ export class VisitorLabelOverlay {
     return container;
   }
 
+  applyLabelName(labelObj, nameText) {
+    if (!labelObj || labelObj.lastName === nameText) return;
+    labelObj.lastName = nameText;
+    labelObj.nameSpan.textContent = nameText;
+
+    const meta = describeHoName(nameText);
+    if (meta) {
+      labelObj.hanjaSpan.textContent = meta.hanja;
+      labelObj.hanjaSpan.hidden = false;
+      labelObj.tooltipSpan.textContent = meta.tooltip;
+      labelObj.el.classList.add('has-ho-meta');
+      labelObj.el.setAttribute('aria-label', `${meta.display} — ${meta.meaning}`);
+    } else {
+      labelObj.hanjaSpan.textContent = '';
+      labelObj.hanjaSpan.hidden = true;
+      labelObj.tooltipSpan.textContent = '';
+      labelObj.el.classList.remove('has-ho-meta', 'is-tooltip-open');
+      labelObj.el.removeAttribute('aria-label');
+    }
+  }
+
   createLabelElement(nameText, isSelf = false) {
     const container = this.ensureContainer();
     if (!container) return null;
     const el = document.createElement('div');
     el.className = isSelf ? 'visitor-label is-self' : 'visitor-label';
     el.hidden = !isSelf;
+
     if (isSelf) {
       const meBadge = document.createElement('span');
       meBadge.className = 'visitor-label-me';
       meBadge.textContent = '나';
       el.appendChild(meBadge);
     }
+
     const nameSpan = document.createElement('span');
     nameSpan.className = 'visitor-label-name';
-    nameSpan.textContent = nameText;
     el.appendChild(nameSpan);
+
+    const hanjaSpan = document.createElement('span');
+    hanjaSpan.className = 'visitor-label-hanja';
+    hanjaSpan.hidden = true;
+    el.appendChild(hanjaSpan);
+
+    const tooltipSpan = document.createElement('span');
+    tooltipSpan.className = 'visitor-label-tooltip';
+    tooltipSpan.setAttribute('role', 'tooltip');
+    el.appendChild(tooltipSpan);
+
+    let touchTimer = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (!el.classList.contains('has-ho-meta')) return;
+      e.stopPropagation();
+    });
+    el.addEventListener('click', (e) => {
+      if (!el.classList.contains('has-ho-meta')) return;
+      e.stopPropagation();
+      const willOpen = !el.classList.contains('is-tooltip-open');
+      el.classList.toggle('is-tooltip-open', willOpen);
+      if (touchTimer) clearTimeout(touchTimer);
+      if (willOpen) {
+        touchTimer = setTimeout(() => {
+          el.classList.remove('is-tooltip-open');
+          touchTimer = null;
+        }, 3200);
+      }
+    });
+
+    const labelObj = { el, nameSpan, hanjaSpan, tooltipSpan, lastName: null };
+    this.applyLabelName(labelObj, nameText);
+
     container.appendChild(el);
-    return { el, nameSpan };
+    return labelObj;
   }
 
   reset(selfName, npcWanderers, remotePlayers) {
@@ -128,8 +184,8 @@ export class VisitorLabelOverlay {
       let sy = (-pt.y * 0.5 + 0.5) * vh;
 
       if (isSelf) {
-        sx = Math.max(54, Math.min(vw - 54, sx));
-        sy = Math.max(38, Math.min(vh - 38, sy));
+        sx = Math.max(64, Math.min(vw - 64, sx));
+        sy = Math.max(48, Math.min(vh - 38, sy));
       }
 
       labelObj.el.hidden = false;
@@ -138,15 +194,14 @@ export class VisitorLabelOverlay {
     };
 
     if (this.selfLabel) {
-      if (this.selfLabel.nameSpan.textContent !== selfName) {
-        this.selfLabel.nameSpan.textContent = selfName;
-      }
+      this.applyLabelName(this.selfLabel, selfName);
       projectActorHatTop(selfActor, this.selfLabel, true, 1.0, selfKneeling);
     }
 
     npcWanderers.forEach((npc) => {
       if (!npc.labelObj) return;
       if (this.revealedTarget === npc && now < this.revealedUntil) {
+        this.applyLabelName(npc.labelObj, npc.name);
         const remaining = this.revealedUntil - now;
         const fadeOpacity = remaining < 450 ? Math.max(0, remaining / 450) : 0.96;
         projectActorHatTop(npc.actor, npc.labelObj, false, fadeOpacity, false);
@@ -158,6 +213,7 @@ export class VisitorLabelOverlay {
     remotePlayers.forEach((peer) => {
       if (!peer.labelObj) return;
       if (this.revealedTarget === peer && now < this.revealedUntil) {
+        this.applyLabelName(peer.labelObj, peer.name);
         const remaining = this.revealedUntil - now;
         const fadeOpacity = remaining < 450 ? Math.max(0, remaining / 450) : 0.96;
         projectActorHatTop(peer.actor, peer.labelObj, false, fadeOpacity, peer.posture === 'kneel');

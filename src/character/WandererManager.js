@@ -4,7 +4,6 @@
 
 import {
   STORAGE_KEYS,
-  WANDERER_POETIC_NAMES,
   WANDERER_PALETTES,
   WANDERER_SPOTS,
   FELLOW_WANDERERS_PRESETS
@@ -33,6 +32,7 @@ import {
 } from './Navigation.js';
 
 import { loadWandererProfile, saveWandererProfile } from './PlayerProfileStore.js';
+import { pickUniqueHoName } from '../config/hoNaming.js';
 import { VisitorLabelOverlay } from './VisitorLabelOverlay.js';
 import { SANSA_CORE as C_ENGINE } from '../engine/CoreRuntime.js';
 
@@ -149,8 +149,8 @@ export class WandererManager {
     let changed = false;
     if (name && typeof name === 'string' && name !== this.profile.name) {
       this.profile.name = name;
-      if (this.labelOverlay.selfLabel?.nameSpan) {
-        this.labelOverlay.selfLabel.nameSpan.textContent = name;
+      if (this.labelOverlay.selfLabel) {
+        this.labelOverlay.applyLabelName(this.labelOverlay.selfLabel, name);
       }
       changed = true;
     }
@@ -604,11 +604,8 @@ export class WandererManager {
         });
       });
 
-      let npcName = preset.name;
-      if (npcName === this.profile.name) {
-        const altNames = WANDERER_POETIC_NAMES.filter((n) => n !== this.profile.name);
-        npcName = altNames[idx % altNames.length] || '맑은 이슬';
-      }
+      const usedNames = new Set([this.profile.name, ...this.npcWanderers.map((n) => n.name)]);
+      const npcName = pickUniqueHoName(usedNames, preset.name);
 
       this.npcWanderers.push({
         name: npcName,

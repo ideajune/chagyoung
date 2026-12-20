@@ -3,7 +3,8 @@
  */
 
 import { NETWORK_CONFIG } from '../../config/networkConfig.js';
-import { WANDERER_PALETTES, WANDERER_POETIC_NAMES } from '../../config/constants.js';
+import { WANDERER_PALETTES } from '../../config/constants.js';
+import { pickUniqueHoName } from '../../config/hoNaming.js';
 
 export class LocalBroadcastTransport {
   constructor(client) {
@@ -91,8 +92,8 @@ export class LocalBroadcastTransport {
       }
     }
     if (usedNames.has(c.selfState.name)) {
-      const availableName = WANDERER_POETIC_NAMES.find((n) => !usedNames.has(n));
-      if (availableName) {
+      const availableName = pickUniqueHoName(usedNames, c.selfState.name);
+      if (availableName && availableName !== c.selfState.name) {
         c.selfState.name = availableName;
         c.callbacks.onAssignedProfile?.({ name: availableName });
       }

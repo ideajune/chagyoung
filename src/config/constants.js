@@ -2,6 +2,8 @@
  * 애플리케이션 공통 상수, 초기 소원 데이터, 연등 색상 및 산사 나그네 프리셋
  */
 
+import { ALL_HO_NAMES } from './hoNaming.js';
+
 export const STORAGE_KEYS = {
   WISHES: 'cheongpungsa_3d_wishes_v1',
   HAPJANG: 'cheongpungsa_3d_hapjang_v1',
@@ -209,36 +211,10 @@ export const INITIAL_WISHES = [
   }
 ];
 
-export const WANDERER_POETIC_NAMES = [
-  '따뜻한 햇살',
-  '작은 솔잎',
-  '느긋한 구름',
-  '편안한 나무',
-  '고요한 바람',
-  '맑은 이슬',
-  '포근한 안개',
-  '잔잔한 물결',
-  '은은한 달빛',
-  '푸른 산들바람',
-  '보슬한 봄비',
-  '고운 노을빛',
-  '깊은 산새',
-  '차분한 돌담',
-  '단정한 연꽃',
-  '그윽한 차향',
-  '아득한 운해',
-  '수줍은 들꽃',
-  '넉넉한 바위',
-  '투명한 여울',
-  '다정한 등불',
-  '산뜻한 대숲',
-  '평온한 솔숲',
-  '조용한 별빛',
-  '담백한 한지',
-  '선선한 처마',
-  '맑은 풍경음',
-  '온화한 새벽'
-];
+/**
+ * 산사 나그네 호(號) 전체 256종 목록 (src/config/hoNaming.js SSOT)
+ */
+export const WANDERER_POETIC_NAMES = ALL_HO_NAMES;
 
 export const WANDERER_PALETTES = [
   {
@@ -356,7 +332,7 @@ export const WANDERER_SPOTS = {
 export const FELLOW_WANDERERS_PRESETS = {
   buseoksa: [
     {
-      name: '고요한 바람',
+      name: '청풍',
       paletteIdx: 1,
       spotIdx: 1,
       offset: [-3.4, 0, -2.2],
@@ -364,7 +340,7 @@ export const FELLOW_WANDERERS_PRESETS = {
       seed: 1.4
     },
     {
-      name: '작은 솔잎',
+      name: '송림',
       paletteIdx: 2,
       spotIdx: 4,
       offset: [-2.2, 0, 1.8],

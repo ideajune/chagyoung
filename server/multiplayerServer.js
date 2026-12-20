@@ -23,7 +23,8 @@ import {
   MAX_VISITORS_PER_ROOM,
   selectNearestHallCushion
 } from '../src/config/worldConfig.js';
-import { INITIAL_WISHES, WANDERER_PALETTES, WANDERER_POETIC_NAMES } from '../src/config/constants.js';
+import { INITIAL_WISHES, WANDERER_PALETTES } from '../src/config/constants.js';
+import { pickUniqueHoName } from '../src/config/hoNaming.js';
 
 const { minX: WALK_MIN_X, maxX: WALK_MAX_X, minZ: WALK_MIN_Z, maxZ: WALK_MAX_Z } =
   COURTYARD_CONFIG.walkBounds.clamp;
@@ -181,12 +182,7 @@ function ensureUniqueRoomNickname(roomMap, desiredName, selfId) {
       taken.add(session.player.name);
     }
   }
-  if (desiredName && !taken.has(desiredName)) {
-    return desiredName;
-  }
-  const available = WANDERER_POETIC_NAMES.find((n) => !taken.has(n));
-  if (available) return available;
-  return `${desiredName || '산사 나그네'} · ${roomMap.size + 1}`;
+  return pickUniqueHoName(taken, desiredName);
 }
 
 function getRoomOccupiedSeats(roomMap, excludeClientId = null) {

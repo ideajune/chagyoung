@@ -378,6 +378,53 @@ body.zen-mode .top-bar.hud-chrome {
   display: inline-block;
 }
 
+.visitor-label.has-ho-meta {
+  pointer-events: auto;
+  cursor: help;
+}
+
+.visitor-label-hanja {
+  display: inline-block;
+  font-family: var(--font-serif, 'Noto Serif KR', Georgia, serif);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: rgba(248, 245, 238, 0.68);
+  letter-spacing: 0.02em;
+}
+
+.visitor-label.is-self .visitor-label-hanja {
+  color: rgba(253, 230, 138, 0.8);
+}
+
+.visitor-label-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translate(-50%, 4px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(12, 15, 20, 0.9);
+  border: 1px solid rgba(253, 230, 138, 0.36);
+  color: #fef3c7;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+
+.visitor-label.has-ho-meta:hover .visitor-label-tooltip,
+.visitor-label.has-ho-meta.is-tooltip-open .visitor-label-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
 .icon-btn {
   pointer-events: auto;
   appearance: none;
