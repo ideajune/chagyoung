@@ -152,6 +152,7 @@ export class WandererManager {
       if (this.labelOverlay.selfLabel) {
         this.labelOverlay.applyLabelName(this.labelOverlay.selfLabel, name);
       }
+      this.ensureDistinctNpcNames();
       changed = true;
     }
     if (
@@ -312,6 +313,7 @@ export class WandererManager {
       });
 
       this.syncNpcVisibility();
+      this.ensureDistinctNpcNames();
       this.separateSelfFromOverlap();
       this.notifySeatStateChanged();
       return;
@@ -324,9 +326,10 @@ export class WandererManager {
 
     if (peer.name && peer.name !== entry.name) {
       entry.name = peer.name;
-      if (entry.labelObj?.nameSpan) {
-        entry.labelObj.nameSpan.textContent = peer.name;
+      if (entry.labelObj) {
+        this.labelOverlay.applyLabelName(entry.labelObj, peer.name);
       }
+      this.ensureDistinctNpcNames();
     }
 
     if (paletteIdx !== entry.paletteIdx) {
@@ -622,6 +625,27 @@ export class WandererManager {
 
     this.initVisitorLabels();
     this.notifyPostureChanged();
+  }
+
+  ensureDistinctNpcNames() {
+    if (!this.npcWanderers || this.npcWanderers.length === 0) return;
+    const used = new Set();
+    if (this.profile?.name) used.add(this.profile.name);
+    for (const peer of this.remotePlayers.values()) {
+      if (peer?.name) used.add(peer.name);
+    }
+
+    for (const npc of this.npcWanderers) {
+      if (!npc) continue;
+      if (!npc.name || used.has(npc.name)) {
+        const nextName = pickUniqueHoName(used, '');
+        npc.name = nextName;
+        if (npc.labelObj) {
+          this.labelOverlay.applyLabelName(npc.labelObj, nextName);
+        }
+      }
+      used.add(npc.name);
+    }
   }
 
   createVisitorLabelElement(nameText, isSelf) {

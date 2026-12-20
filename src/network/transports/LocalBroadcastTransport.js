@@ -4,7 +4,7 @@
 
 import { NETWORK_CONFIG } from '../../config/networkConfig.js';
 import { WANDERER_PALETTES } from '../../config/constants.js';
-import { pickUniqueHoName } from '../../config/hoNaming.js';
+import { pickUniqueHoName, shouldYieldNameCollision } from '../../config/hoNaming.js';
 
 export class LocalBroadcastTransport {
   constructor(client) {
@@ -143,6 +143,34 @@ export class LocalBroadcastTransport {
       }));
 
     c.syncPeersSnapshot(sameRoomList);
+    this.resolveNameCollision(sameRoomList);
+  }
+
+  resolveNameCollision(sameRoomList = []) {
+    const c = this.client;
+    const myName = c.selfState?.name;
+    if (!myName) return;
+
+    let mustYield = false;
+    const taken = new Set();
+    for (const p of sameRoomList) {
+      if (p && p.id !== c.selfId && p.name) {
+        taken.add(p.name);
+        if (p.name === myName && shouldYieldNameCollision(c.selfState, p)) {
+          mustYield = true;
+        }
+      }
+    }
+
+    if (!mustYield) return;
+
+    taken.add(myName);
+    const nextName = pickUniqueHoName(taken, '');
+    if (nextName && nextName !== myName) {
+      c.selfState.name = nextName;
+      c.callbacks.onAssignedProfile?.({ name: nextName });
+      this.broadcastPresence();
+    }
   }
 
   pruneStalePeers() {

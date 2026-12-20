@@ -4,6 +4,7 @@
 
 import { NETWORK_CONFIG } from '../../config/networkConfig.js';
 import { WANDERER_PALETTES } from '../../config/constants.js';
+import { pickUniqueHoName, shouldYieldNameCollision } from '../../config/hoNaming.js';
 
 export class SupabaseTransport {
   constructor(client) {
@@ -201,6 +202,7 @@ export class SupabaseTransport {
         c.syncPeersSnapshot(otherPeers, {
           preserveRecentBroadcastMs: 12000
         });
+        this.resolveNameCollision(otherPeers);
         // 최초 입장 시 방 안에 이미 있는 접속자들과 옷 색상이 겹치면 미사용(최소 사용) 색상으로 자동 전환
         if (!this._paletteResolvedForRoom && otherPeers.length > 0) {
           this._paletteResolvedForRoom = true;
@@ -262,6 +264,7 @@ export class SupabaseTransport {
           } else {
             c.callbacks.onPeerUpdated?.(merged);
           }
+          this.resolveNameCollision([merged]);
         }
       })
       .on('broadcast', { event: 'peer_leave' }, ({ payload }) => {
@@ -370,6 +373,43 @@ export class SupabaseTransport {
         }
       };
       document.addEventListener('visibilitychange', this._onVisibilityChange);
+    }
+  }
+
+  resolveNameCollision(extraPeers = []) {
+    const c = this.client;
+    const myName = c.selfState?.name;
+    if (!myName) return;
+
+    const peerMap = new Map();
+    for (const [id, p] of c.peers.entries()) {
+      if (id !== c.selfId && p) peerMap.set(id, p);
+    }
+    for (const p of extraPeers) {
+      if (p && p.id && p.id !== c.selfId) {
+        peerMap.set(p.id, { ...peerMap.get(p.id), ...p });
+      }
+    }
+
+    let mustYield = false;
+    const taken = new Set();
+    for (const p of peerMap.values()) {
+      if (p.name) {
+        taken.add(p.name);
+        if (p.name === myName && shouldYieldNameCollision(c.selfState, p)) {
+          mustYield = true;
+        }
+      }
+    }
+
+    if (!mustYield) return;
+
+    taken.add(myName);
+    const nextName = pickUniqueHoName(taken, '');
+    if (nextName && nextName !== myName) {
+      c.selfState.name = nextName;
+      c.callbacks.onAssignedProfile?.({ name: nextName });
+      c.publishSelfState({ name: nextName }, true);
     }
   }
 
