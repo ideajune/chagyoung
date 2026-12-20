@@ -21,7 +21,7 @@
 
 | 프로젝트 경로 | 사용 구역 | 원본 음원 / 제작자 | 출처 URL | 라이선스 |
 |---|---|---|---|---|
-| `assets/audio/courtyard-forest-birds.mp3` | 마당 · 차경루 (실내는 저역 통과 필터로 먹먹하게 재사용) | "forest-birds3a.WAV" by pborel | https://freesound.org/s/474342/ | CC0 1.0 |
+| `assets/audio/courtyard-forest-birds.mp3` | 마당 · 차경루 (실내는 저역 통과 필터로 먹먹하게 재사용) | "forest-birds3a.WAV" by pborel — 앞 2.3초·뒤 2초 녹음기 잡음 구간 제거 | https://freesound.org/s/474342/ | CC0 1.0 |
 | `assets/audio/yeonhwaji-stream.mp3` | 연화지 · 청풍교 | "stream2.wav" by gluckose | https://freesound.org/s/333987/ | CC0 1.0 |
 | `assets/audio/wishgarden-night-insects.mp3` | 소원등 정원 | "Yeongdong Summer Night – Insect Chorus Soundscape" by Cheolmin_Lee | https://freesound.org/s/841277/ | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — **출처 표기 필수** |
 
