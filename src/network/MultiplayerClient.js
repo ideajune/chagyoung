@@ -430,6 +430,16 @@ export class MultiplayerClient {
     this.transport?.publishWishHapjang(wishId, hapjang);
   }
 
+  /** 공유 링크(?wish=ID) 진입 시 일괄 로드에 없던 연등 단건 조회 (지원 transport만) */
+  async fetchWishById(wishId) {
+    if (!wishId || typeof this.transport?.fetchWishById !== 'function') return null;
+    try {
+      return await this.transport.fetchWishById(wishId);
+    } catch {
+      return null;
+    }
+  }
+
   async switchRoom(targetRoomNumber) {
     const roomNum = Math.max(1, Math.min(99, Math.floor(Number(targetRoomNumber) || 1)));
     if (roomNum === this.roomId) return { ok: true, roomId: this.roomId };

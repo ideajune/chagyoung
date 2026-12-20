@@ -644,54 +644,6 @@ body.zen-mode .zen-restore-pill {
   color: var(--accent-lantern);
 }
 
-.mixer-divider {
-  height: 1px;
-  margin: 14px 0 12px;
-  background: var(--border-hairline);
-}
-
-.quality-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.quality-toggle-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.quality-toggle-btn {
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--border-hairline);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.quality-toggle-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--text-primary);
-}
-
-.quality-toggle-btn.selected {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: var(--border-lantern);
-  color: var(--accent-lantern-core);
-}
-
-.quality-hint {
-  font-size: 0.71rem;
-  color: var(--text-muted);
-  line-height: 1.4;
-}
-
 .webgl-fallback-card {
   position: absolute;
   inset: 0;
@@ -943,6 +895,182 @@ body.zen-mode .zen-restore-pill {
   0% { transform: scale(1); }
   40% { transform: scale(1.05); }
   100% { transform: scale(1); }
+}
+
+/* ==========================================================================
+   MY WISH LANTERNS (내 연등 표시 · 링크 복사 · 내 연등 목록)
+   ========================================================================== */
+.wish-mine-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.32), rgba(245, 158, 11, 0.22));
+  color: #92400E;
+  border: 1px solid rgba(217, 119, 6, 0.4);
+}
+
+.wish-mine-badge[hidden],
+.wish-extra-btn[hidden],
+.my-wishes-btn[hidden] {
+  display: none !important;
+}
+
+.wish-card-extra {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wish-extra-btn {
+  flex: 1;
+  appearance: none;
+  border: 1px dashed rgba(28, 30, 33, 0.24);
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--text-ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 9px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.wish-extra-btn:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-ink);
+}
+
+.wish-extra-btn.is-claim {
+  border-style: solid;
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(251, 191, 36, 0.18);
+  color: #92400E;
+}
+
+.wish-extra-btn.is-copied {
+  border-style: solid;
+  border-color: rgba(5, 150, 105, 0.5);
+  background: rgba(16, 185, 129, 0.14);
+  color: #065F46;
+}
+
+.my-wishes-btn {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.12);
+  color: #FEF3C7;
+}
+
+.my-wishes-btn:hover {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(251, 191, 36, 0.75);
+}
+
+.my-wishes-panel {
+  position: fixed;
+  left: 50%;
+  bottom: calc(86px + var(--safe-bottom));
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(420px, calc(100dvh - 200px));
+  display: flex;
+  flex-direction: column;
+  z-index: 38;
+  background: var(--surface-charcoal-strong);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--border-hairline);
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 8px);
+  transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.my-wishes-panel.open {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.my-wishes-panel .card-close-btn {
+  position: static;
+  background: rgba(244, 241, 234, 0.1);
+  color: var(--text-secondary);
+}
+
+.my-wishes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.my-wish-item {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.my-wish-item:hover {
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.my-wish-dot {
+  flex: none;
+  width: 12px;
+  height: 16px;
+  border-radius: 6px;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.my-wish-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.my-wish-text {
+  font-size: 0.84rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.my-wish-meta {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.my-wishes-hint {
+  margin-top: 12px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+
+.my-wishes-hint b {
+  color: var(--text-secondary);
 }
 
 /* ==========================================================================
@@ -1641,6 +1769,24 @@ body.zen-mode .zen-restore-pill {
     padding: 10px 8px;
     font-size: 0.78rem;
     gap: 4px;
+  }
+
+  /* 내 연등 버튼이 보일 때: 4칸 그리드, 내 연등은 아이콘+개수만 */
+  .dock-actions.has-my-wishes {
+    grid-template-columns: 1fr 1fr auto 1.25fr;
+  }
+
+  .my-wishes-btn .my-wishes-label {
+    font-size: 0;
+  }
+
+  .my-wishes-btn .my-wishes-label::before {
+    content: '⭐';
+    font-size: 0.9rem;
+  }
+
+  .my-wishes-panel {
+    bottom: calc(70px + var(--safe-bottom));
   }
 
   .camera-hint-pill {

@@ -32,12 +32,6 @@ export class SceneManager {
   }
 
   readSavedQualityMode() {
-    try {
-      const saved = window.localStorage?.getItem('sansa_graphics_quality');
-      if (saved === 'low' || saved === 'standard') return saved;
-    } catch {
-      // 스토리지 접근 불가 환경 무시
-    }
     return 'standard';
   }
 

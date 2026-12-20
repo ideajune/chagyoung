@@ -84,6 +84,20 @@ export class SupabaseTransport {
     }
   }
 
+  async fetchWishById(wishId) {
+    if (!this.supabase || !wishId) return null;
+    const { data, error } = await this.supabase
+      .from('wishes')
+      .select('id, space, color, author, tag, text, date, hapjang')
+      .eq('id', wishId)
+      .maybeSingle();
+    if (error) {
+      console.warn('[Supabase] 연등 단건 조회 실패:', error.message);
+      return null;
+    }
+    return data || null;
+  }
+
   async joinRoom(targetRoomId) {
     if (!this.supabase) return;
     if (this.channel) {

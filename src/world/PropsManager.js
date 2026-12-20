@@ -52,6 +52,22 @@ export class PropsManager {
     });
     this.sharedSonicRingGeo = new C_ENGINE.PlaneGeometry(0.55, 0.55);
     this.sharedHapjangParticleGeo = new C_ENGINE.PlaneGeometry(1, 1);
+    // 내 연등 표식: 몸통 바깥 금빛 링(일반 블렌딩·톤매핑 제외로 밝은 낮 배경에서도 선명) + 상단 ⭐ 스프라이트
+    this.sharedMyLanternHaloGeo = new C_ENGINE.PlaneGeometry(1.65, 1.65);
+    this.sharedMyLanternHaloMat = new C_ENGINE.MeshBasicMaterial({
+      map: this.createMyLanternRingTexture(),
+      side: C_ENGINE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      toneMapped: false
+    });
+    this.sharedMyLanternStarMat = new C_ENGINE.SpriteMaterial({
+      map: this.createMyLanternStarTexture(),
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false
+    });
     this._lanternDisposableGeos = [];
     this._lanternDisposableMats = [];
 
@@ -237,7 +253,8 @@ export class PropsManager {
     this.sceneManager.fxRoot.add(this.leafInstancedMesh);
   }
 
-  rebuild3DLanterns(allWishes, activeWishId) {
+  rebuild3DLanterns(allWishes, activeWishId, myWishIds = []) {
+    const myIdSet = new Set(myWishIds);
     const lanternsRoot = this.sceneManager.lanternsRoot;
     while (lanternsRoot.children.length > 0) {
       lanternsRoot.remove(lanternsRoot.children[0]);
@@ -295,6 +312,7 @@ export class PropsManager {
       const colorKey = wish.color || 'amber';
       const pal = LANTERN_COLORS[colorKey] || LANTERN_COLORS.amber;
       const isSelected = wish.id === activeWishId;
+      const isMine = myIdSet.has(wish.id);
       const lanternTex =
         this.materials.lanternTextures[colorKey] || this.materials.lanternTextures.amber;
 
@@ -302,7 +320,7 @@ export class PropsManager {
         map: lanternTex,
         emissive: new C_ENGINE.Color(pal.hex),
         emissiveMap: lanternTex,
-        emissiveIntensity: isSelected ? 0.55 : 0.28,
+        emissiveIntensity: isSelected ? 0.55 : isMine ? 0.42 : 0.28,
         roughness: 0.65
       });
       this._lanternDisposableMats.push(bodyMat);
@@ -311,6 +329,7 @@ export class PropsManager {
         type: 'lantern',
         wishId: wish.id,
         wish,
+        isMine,
         worldPos: new C_ENGINE.Vector3(x, y + lanternCenterY, z)
       };
 
@@ -342,11 +361,32 @@ export class PropsManager {
       this.interactiveTargets.push(tagMesh);
 
       lanternsRoot.add(pivot);
+
+      let halo = null;
+      let star = null;
+      let starBaseY = 0;
+      if (isMine) {
+        halo = new C_ENGINE.Mesh(this.sharedMyLanternHaloGeo, this.sharedMyLanternHaloMat);
+        halo.position.y = lanternCenterY;
+        halo.renderOrder = 2;
+        pivot.add(halo);
+
+        star = new C_ENGINE.Sprite(this.sharedMyLanternStarMat);
+        starBaseY = lanternCenterY + 0.62;
+        star.position.set(0.26, starBaseY, 0);
+        star.scale.set(0.34, 0.34, 1);
+        star.renderOrder = 3;
+        pivot.add(star);
+      }
+
       this.lanternMeshes.push({
         pivot,
         bodyMesh,
         tagMesh,
-        halo: null,
+        halo,
+        star,
+        starBaseY,
+        isMine,
         wishId: wish.id,
         phase: idx * 1.15,
         speed: 1.1 + (idx % 3) * 0.25
@@ -354,6 +394,73 @@ export class PropsManager {
     });
 
     this.rebuildPickTargetsCache();
+  }
+
+  /** 내 연등 금빛 링 텍스처: 중앙(연등 몸통에 가려지는 영역)은 비우고 몸통 바깥 테두리만 발광 */
+  createMyLanternRingTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const c = size / 2;
+    const grad = ctx.createRadialGradient(c, c, 0, c, c, c);
+    grad.addColorStop(0, 'rgba(255, 236, 160, 0)');
+    grad.addColorStop(0.34, 'rgba(255, 236, 160, 0)');
+    grad.addColorStop(0.43, 'rgba(255, 244, 196, 1)');
+    grad.addColorStop(0.5, 'rgba(252, 211, 77, 0.95)');
+    grad.addColorStop(0.62, 'rgba(251, 191, 36, 0.5)');
+    grad.addColorStop(0.8, 'rgba(245, 158, 11, 0.16)');
+    grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new C_ENGINE.CanvasTexture(canvas);
+    tex.colorSpace = C_ENGINE.SRGBColorSpace;
+    return tex;
+  }
+
+  /** 내 연등 상단 ⭐ 표식 텍스처 (금빛 별 + 진갈색 외곽선 + 은은한 광채) */
+  createMyLanternStarTexture() {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const c = size / 2;
+
+    const glow = ctx.createRadialGradient(c, c, 0, c, c, c);
+    glow.addColorStop(0, 'rgba(255, 236, 160, 0.75)');
+    glow.addColorStop(0.55, 'rgba(251, 191, 36, 0.25)');
+    glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.beginPath();
+    const outer = 40;
+    const inner = 17;
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outer : inner;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const x = c + Math.cos(a) * r;
+      const y = c + 3 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    const fill = ctx.createLinearGradient(0, c - outer, 0, c + outer);
+    fill.addColorStop(0, '#FFF7CC');
+    fill.addColorStop(0.5, '#FCD34D');
+    fill.addColorStop(1, '#F59E0B');
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#78350F';
+    ctx.stroke();
+
+    const tex = new C_ENGINE.CanvasTexture(canvas);
+    tex.colorSpace = C_ENGINE.SRGBColorSpace;
+    return tex;
   }
 
   getLanternWorldPos(wishId) {
@@ -367,7 +474,8 @@ export class PropsManager {
   setActiveLantern(activeWishId) {
     for (const l of this.lanternMeshes) {
       if (l.bodyMesh?.material) {
-        l.bodyMesh.material.emissiveIntensity = l.wishId === activeWishId ? 0.55 : 0.28;
+        l.bodyMesh.material.emissiveIntensity =
+          l.wishId === activeWishId ? 0.55 : l.isMine ? 0.42 : 0.28;
       }
     }
   }
@@ -471,7 +579,7 @@ export class PropsManager {
         } else if (data.wish) {
           const snippet =
             data.wish.text.length > 18 ? `${data.wish.text.slice(0, 18)}…` : data.wish.text;
-          tooltipEl.textContent = `🏮 “${snippet}” · 🙏 ${data.wish.hapjang}`;
+          tooltipEl.textContent = `${data.isMine ? '⭐ 내 연등 · ' : '🏮 '}“${snippet}” · 🙏 ${data.wish.hapjang}`;
         }
         tooltipEl.classList.add('visible');
       }
@@ -503,6 +611,7 @@ export class PropsManager {
     }
 
     // 2. 처마 밑 소원 연등 흔들림
+    this.sharedMyLanternHaloMat.opacity = 0.72 + Math.sin(elapsed * 2.2) * 0.25;
     for (const l of this.lanternMeshes) {
       l.pivot.rotation.z = Math.sin(elapsed * l.speed + l.phase) * 0.052;
       l.pivot.rotation.x = Math.cos(elapsed * (l.speed * 0.8) + l.phase) * 0.032;
@@ -510,6 +619,9 @@ export class PropsManager {
       l.tagMesh.rotation.y = Math.cos(elapsed * 1.7 + l.phase) * 0.25;
       if (l.halo) {
         l.halo.lookAt(cameraPos);
+      }
+      if (l.star) {
+        l.star.position.y = l.starBaseY + Math.sin(elapsed * 2.0 + l.phase) * 0.045;
       }
     }
 

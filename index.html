@@ -39,7 +39,7 @@
     .sansa-loading-status{font-size:.76rem;color:rgba(244,241,234,.58);letter-spacing:.02em}
     @keyframes sansaBreath{0%,100%{transform:scale(.92);opacity:.78}50%{transform:scale(1.06);opacity:1}}
   </style>
-  <link rel="stylesheet" href="styles.css?v=20261219-p3" />
+  <link rel="stylesheet" href="styles.css?v=20261219-p4" />
   <!-- 공식 오픈소스 Three.js r180 (MIT) Import Map -->
   <script type="importmap">
     {
@@ -188,59 +188,20 @@
       </div>
     </header>
 
-    <!-- 6. Soundscape Mixer Popover -->
-    <aside class="sound-mixer-panel hud-chrome" id="sound-mixer-panel" aria-label="자연의 소리 믹서">
+    <!-- 6. Soundscape Volume Popover -->
+    <aside class="sound-mixer-panel hud-chrome" id="sound-mixer-panel" aria-label="산사 소리 설정">
       <div class="mixer-header">
-        <span class="mixer-title">청풍명월 입체 음향 설정</span>
+        <span class="mixer-title">산사 소리 설정</span>
         <button class="card-close-btn" id="close-mixer-btn" type="button" aria-label="소리 설정 닫기">✕</button>
       </div>
-      <p class="mixer-subtitle">공간을 이동하면 주변 사운드가 자연스럽게 전환됩니다.</p>
-
-      <div class="mixer-zone-card" id="mixer-zone-card" aria-live="polite">
-        <div class="mixer-zone-badge" id="mixer-zone-badge">🏞️ 마당 · 차경루</div>
-        <div class="mixer-zone-desc" id="mixer-zone-desc">탁 트인 능선 산바람과 산새 소리</div>
-      </div>
+      <p class="mixer-subtitle">산바람과 계곡 여울물·산새 소리의 크기를 조절합니다.</p>
 
       <div class="mixer-row">
         <div class="mixer-label-line">
-          <span>연화지 · 계곡 여울 물소리</span>
-          <span class="mixer-val" id="val-water">50%</span>
+          <span>산사 자연음</span>
+          <span class="mixer-val" id="val-master">50%</span>
         </div>
-        <input class="mixer-slider" id="slider-water" type="range" min="0" max="100" value="50" />
-      </div>
-
-      <div class="mixer-row">
-        <div class="mixer-label-line">
-          <span>능선 산바람과 풀벌레</span>
-          <span class="mixer-val" id="val-wind">50%</span>
-        </div>
-        <input class="mixer-slider" id="slider-wind" type="range" min="0" max="100" value="50" />
-      </div>
-
-      <div class="mixer-row">
-        <div class="mixer-label-line">
-          <span>공간 명상 음향 (실내 · 소원정)</span>
-          <span class="mixer-val" id="val-ambience">55%</span>
-        </div>
-        <input class="mixer-slider" id="slider-ambience" type="range" min="0" max="100" value="55" />
-      </div>
-
-      <div class="mixer-divider" aria-hidden="true"></div>
-
-      <div class="quality-section">
-        <div class="mixer-label-line">
-          <span>화면 화질 (저사양 · 절전)</span>
-          <span class="mixer-val" id="val-quality">표준</span>
-        </div>
-        <div class="quality-toggle-row" id="quality-mode-picker" role="radiogroup" aria-label="3D 화면 화질 선택">
-          <button type="button" class="quality-toggle-btn selected" data-quality="standard" role="radio" aria-checked="true">
-            ✨ 표준 화질
-          </button>
-          <button type="button" class="quality-toggle-btn" data-quality="low" role="radio" aria-checked="false">
-            🌿 절전 (저사양)
-          </button>
-        </div>
-        <p class="quality-hint">기기 발열이나 끊김이 느껴지면 절전 모드로 전환하세요.</p>
+        <input class="mixer-slider" id="slider-master" type="range" min="0" max="100" value="50" />
       </div>
     </aside>
 
@@ -250,6 +211,7 @@
       <div class="wish-card-header">
         <span class="wish-location-badge" id="reader-location">청풍사 차경루 처마 밑</span>
         <span class="wish-category-badge" id="reader-tag">마음 평안</span>
+        <span class="wish-mine-badge" id="reader-mine-badge" hidden>⭐ 내 연등</span>
       </div>
       <blockquote class="wish-card-body" id="reader-text">
         운해 능선에 내려앉은 노을처럼, 오늘 하루 애쓴 당신의 마음도 고요히 쉬어가기를 바랍니다.
@@ -266,7 +228,26 @@
         </button>
         <button class="wish-nav-btn" id="next-wish-btn" type="button" title="다음 연등으로 이동" aria-label="다음 연등">›</button>
       </div>
+      <div class="wish-card-extra">
+        <button class="wish-extra-btn" id="copy-wish-link-btn" type="button" title="이 연등으로 바로 오는 링크 복사">
+          🔗 연등 링크 복사
+        </button>
+        <button class="wish-extra-btn is-claim" id="claim-wish-btn" type="button" hidden>
+          ⭐ 내 연등에 담기
+        </button>
+      </div>
     </article>
+
+    <!-- 7-1. My Wish Lanterns Panel (내 소원 연등 바로가기) -->
+    <aside class="my-wishes-panel hud-chrome" id="my-wishes-panel" aria-label="내 소원 연등">
+      <div class="mixer-header">
+        <span class="mixer-title">⭐ 내 소원 연등</span>
+        <button class="card-close-btn" id="close-my-wishes-btn" type="button" aria-label="내 연등 목록 닫기">✕</button>
+      </div>
+      <p class="mixer-subtitle">누르면 처마에 걸린 내 연등으로 바로 날아갑니다.</p>
+      <ul class="my-wishes-list" id="my-wishes-list"></ul>
+      <p class="my-wishes-hint">다른 기기에서는 연등 카드의 <b>🔗 연등 링크 복사</b>로 저장해 둔 링크를 열면 찾을 수 있어요.</p>
+    </aside>
 
     <!-- 8. Write Wish Lantern Modal (차경루 소원 연등 적어 달기) -->
     <div class="modal-backdrop" id="write-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="write-modal-title">
@@ -443,6 +424,11 @@
           <span>🍵 명상하기</span>
         </button>
 
+        <button class="dock-main-btn my-wishes-btn" id="my-wishes-btn" type="button" title="내가 단 소원 연등 찾기" aria-expanded="false" hidden>
+          <span class="my-wishes-label">⭐ 내 연등</span>
+          <span class="space-tab-badge" id="my-wishes-count">0</span>
+        </button>
+
         <button class="cta-lantern-btn" id="open-write-modal-btn" type="button" title="차경루 처마에 소원 연등 달기">
           <span>🏮 소원연등달기</span>
           <span class="space-tab-badge" id="count-buseoksa">16</span>
@@ -459,6 +445,6 @@
     <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="src/main.js?v=20261219-p3"></script>
+  <script type="module" src="src/main.js?v=20261220-mywish"></script>
 </body>
 </html>

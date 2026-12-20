@@ -40,6 +40,54 @@ export class WishStore {
     this.purgeLegacyStorage();
     this.wishes = this.loadWishes();
     this.likedWishIds = this.loadLikedWishes();
+    this.myWishIds = this.loadMyWishIds();
+  }
+
+  loadMyWishIds() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.MY_WISHES);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) return parsed.filter((id) => typeof id === 'string');
+    } catch {
+      // ignore
+    }
+    return [];
+  }
+
+  saveMyWishIds() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.MY_WISHES, JSON.stringify(this.myWishIds));
+    } catch {
+      // ignore
+    }
+  }
+
+  isMine(wishId) {
+    return this.myWishIds.includes(wishId);
+  }
+
+  /** 내 연등으로 등록 (작성 시 자동, 링크로 열람 시 수동 등록) */
+  addMyWishId(wishId) {
+    if (!wishId || this.isMine(wishId)) return false;
+    this.myWishIds.push(wishId);
+    this.saveMyWishIds();
+    return true;
+  }
+
+  removeMyWishId(wishId) {
+    const next = this.myWishIds.filter((id) => id !== wishId);
+    if (next.length === this.myWishIds.length) return false;
+    this.myWishIds = next;
+    this.saveMyWishIds();
+    return true;
+  }
+
+  /** 현재 처마에 걸려 있는 내 연등 목록 (최근 작성순) */
+  getMyWishes() {
+    return this.myWishIds
+      .map((id) => this.getWishById(id))
+      .filter(Boolean)
+      .reverse();
   }
 
   purgeLegacyStorage() {
@@ -173,6 +221,7 @@ export class WishStore {
 
     this.wishes.push(newWish);
     this.saveWishes();
+    this.addMyWishId(newWish.id);
     return newWish;
   }
 

@@ -101,9 +101,7 @@ function bootstrapApp() {
     wishStore,
     propsManager,
     cameraController,
-    audioEngine,
-    sceneManager,
-    onQualityChange: (mode) => buseoksaBuilder.setQualityMode(mode)
+    audioEngine
   });
 
   // 5. 플레이어 산사 나그네 및 원격 동시접속자(방당 최대 21명) 매니저 초기화
@@ -242,6 +240,7 @@ function bootstrapApp() {
     if (!firstFrameRendered) {
       firstFrameRendered = true;
       loadingOverlay.finish();
+      hudController.handleSceneReady();
     }
   });
 

@@ -5,6 +5,7 @@
 export const STORAGE_KEYS = {
   WISHES: 'cheongpungsa_3d_wishes_v1',
   HAPJANG: 'cheongpungsa_3d_hapjang_v1',
+  MY_WISHES: 'cheongpungsa_3d_my_wishes_v1',
   WANDERER_PROFILE: 'cheongpungsa_3d_wanderer_v1'
 };
 
