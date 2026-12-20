@@ -36,9 +36,9 @@ export class VisitorLabelOverlay {
 
     const meta = describeHoName(nameText);
     if (meta) {
-      labelObj.hanjaSpan.textContent = meta.hanja;
-      labelObj.hanjaSpan.hidden = false;
-      labelObj.tooltipSpan.textContent = meta.tooltip;
+      labelObj.hanjaSpan.textContent = meta.hanja || '';
+      labelObj.hanjaSpan.hidden = !meta.hanja;
+      labelObj.tooltipSpan.textContent = meta.tooltip || '';
       labelObj.el.classList.add('has-ho-meta');
       labelObj.el.setAttribute('aria-label', `${meta.display} — ${meta.meaning}`);
     } else {

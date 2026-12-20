@@ -212,7 +212,7 @@ export const INITIAL_WISHES = [
 ];
 
 /**
- * 산사 나그네 호(號) 전체 256종 목록 (src/config/hoNaming.js SSOT)
+ * 산사 나그네 순우리말 이름 전체 96종 목록 (src/config/hoNaming.js SSOT)
  */
 export const WANDERER_POETIC_NAMES = ALL_HO_NAMES;
 
@@ -332,7 +332,7 @@ export const WANDERER_SPOTS = {
 export const FELLOW_WANDERERS_PRESETS = {
   buseoksa: [
     {
-      name: '청풍',
+      name: '솔바람',
       paletteIdx: 1,
       spotIdx: 1,
       offset: [-3.4, 0, -2.2],
@@ -340,7 +340,7 @@ export const FELLOW_WANDERERS_PRESETS = {
       seed: 1.4
     },
     {
-      name: '송림',
+      name: '물안개',
       paletteIdx: 2,
       spotIdx: 4,
       offset: [-2.2, 0, 1.8],
