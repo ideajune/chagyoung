@@ -67,7 +67,9 @@ export class SupabaseTransport {
       const { data, error } = await this.supabase
         .from('wishes')
         .select('id, space, color, author, tag, text, date, hapjang')
-        .order('created_at', { ascending: true })
+        // 최신 200개를 가져온 뒤 오래된 순으로 되돌려 처마에 시간순으로 걸리게 함
+        // (오름차순 + limit 시 201번째 이후 새 소원이 영영 로드되지 않던 버그 수정)
+        .order('created_at', { ascending: false })
         .limit(200);
 
       if (error) {
@@ -75,7 +77,7 @@ export class SupabaseTransport {
         return;
       }
       if (Array.isArray(data) && data.length > 0) {
-        this.client.callbacks.onWishesSync?.(data);
+        this.client.callbacks.onWishesSync?.(data.slice().reverse());
       }
     } catch (err) {
       console.warn('[Supabase] 소원 연등 로드 오류:', err);

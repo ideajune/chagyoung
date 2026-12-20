@@ -191,6 +191,16 @@ export class WishStore {
     if (!Array.isArray(remoteWishes) || remoteWishes.length === 0) return false;
 
     const mergedMap = new Map();
+
+    // 원격 목록에 기본 소원(cp-*)이 없으면(Supabase 등) 로컬 기본 소원을 맨 앞에 유지
+    const remoteIds = new Set(remoteWishes.map((item) => item?.id));
+    for (const localWish of this.wishes) {
+      if (!localWish || !String(localWish.id).startsWith('cp-')) continue;
+      if (!remoteIds.has(localWish.id)) {
+        mergedMap.set(localWish.id, sanitizeWishItem({ ...localWish }));
+      }
+    }
+
     for (const item of remoteWishes) {
       if (!item || !item.id) continue;
       mergedMap.set(item.id, sanitizeWishItem({ ...item }));
