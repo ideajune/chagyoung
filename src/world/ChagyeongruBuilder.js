@@ -5,6 +5,7 @@
 import { TextureFactory } from './TextureFactory.js';
 import { buildRealisticPaljakRoof } from './PaljakRoofBuilder.js';
 import { buildTraditionalStoneStaircase } from './StoneStaircaseBuilder.js';
+import { getChagyeongruUnderGroundY } from '../config/worldConfig.js';
 import { SANSA_CORE as C_ENGINE } from '../engine/CoreRuntime.js';
 
 export function buildChagyeongruPavilion(parent, spec, materials) {
@@ -14,13 +15,8 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
     pg.position.set(spec.x, spec.y, spec.z);
     pg.rotation.y = spec.yaw || 0;
 
-    // 1. 화강암 기단 및 중앙 돌계단 (통돌 디딤석 + 삼각 귀틀 소매돌 일체형)
-    m.createMesh(
-      new C_ENGINE.RoundedBoxGeometry(34.4, 0.84, 8.6, 2, 0.06),
-      m.matStone,
-      pg,
-      { pos: [0, 0.36, 0], tone: 0.94 }
-    );
+    // 1. 중앙 돌계단 및 상단 디딤 장대석 (통짜 화강암 기단 제거 → 부석사 안양루·봉정사 만세루식 개방형 누하주 구조)
+    const deckY = spec.deckLocalY;
 
     buildTraditionalStoneStaircase(pg, {
       x: 0,
@@ -33,8 +29,23 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
       stepCount: 5
     }, m);
 
-    // 2. 안양루 우물마루 바닥 (world y = 0.08)
-    const deckY = spec.deckLocalY;
+    // 계단 상단과 우물마루 앞선(z=3.95)을 잇는 화강암 디딤 장대석 및 좌우 받침석
+    m.createMesh(
+      new C_ENGINE.RoundedBoxGeometry(5.06, 0.14, 0.54, 2, 0.025),
+      m.matStone,
+      pg,
+      { pos: [0, deckY - 0.06, 4.10], tone: 0.94 }
+    );
+    for (const pierX of [-2.18, 2.18]) {
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(0.56, 0.80, 0.44, 2, 0.03),
+        m.matStone,
+        pg,
+        { pos: [pierX, 0.34, 4.12], tone: 0.88 }
+      );
+    }
+
+    // 2. 안양루 우물마루 바닥 (world y = 0.08 고정)
     const plankCountX = 72;
     const deckW = 32.8;
     const plankW = deckW / plankCountX - 0.01;
@@ -60,7 +71,54 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
       );
     }
 
-    // 계자난간
+    // 2-1. 마루 하부 목조 가구 (외곽 툇보 · 세로 귀틀보 · 가로 멍에보 · 장선)
+    for (const sideX of [-16.12, 16.12]) {
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(0.24, 0.22, 8.06, 2, 0.02),
+        m.matDarkTimber,
+        pg,
+        { pos: [sideX, deckY - 0.12, 0], tone: 0.88 }
+      );
+    }
+    for (const zRim of [-3.95, 3.95]) {
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(32.5, 0.20, 0.22, 2, 0.02),
+        m.matDarkTimber,
+        pg,
+        { pos: [0, deckY - 0.12, zRim], tone: 0.88 }
+      );
+    }
+    const pXs = spec.columnXs;
+    const pZs = spec.columnLocalZs;
+    for (const px of pXs) {
+      // 세로 귀틀보 (전면·중앙·계곡열 누하주 연결)
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(0.32, 0.24, 8.04, 2, 0.025),
+        m.matDarkTimber,
+        pg,
+        { pos: [px, deckY - 0.18, 0], tone: 0.86 }
+      );
+    }
+    for (const bz of [-3.4, 0, 3.4]) {
+      // 가로 멍에보 (누하주 상단을 길게 묶는 주보)
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(32.4, 0.24, 0.30, 2, 0.025),
+        m.matTimber,
+        pg,
+        { pos: [0, deckY - 0.34, bz], tone: 0.86 }
+      );
+    }
+    for (const icx of spec.interColumnXs) {
+      // 마루 하부 보조 장선
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(0.18, 0.16, 7.8, 2, 0.02),
+        m.matDarkTimber,
+        pg,
+        { pos: [icx, deckY - 0.14, 0], tone: 0.84 }
+      );
+    }
+
+    // 계자난간 및 계자각(난간 받침 동자주)
     for (const sideX of [-16.1, 16.1]) {
       m.createMesh(
         new C_ENGINE.RoundedBoxGeometry(0.14, 0.1, 8.0, 2, 0.015),
@@ -74,12 +132,26 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
         pg,
         { pos: [sideX, deckY + 0.26, 0] }
       );
+      for (const kz of [-3.6, -1.8, 0, 1.8, 3.6]) {
+        m.createMesh(
+          new C_ENGINE.RoundedBoxGeometry(0.12, 0.62, 0.10, 2, 0.015),
+          m.matDarkTimber,
+          pg,
+          { pos: [sideX, deckY + 0.17, kz], tone: 0.90 }
+        );
+      }
     }
     m.createMesh(
       new C_ENGINE.RoundedBoxGeometry(32.4, 0.1, 0.14, 2, 0.015),
       m.matDancheongRed,
       pg,
       { pos: [0, deckY + 0.42, -3.98] }
+    );
+    m.createMesh(
+      new C_ENGINE.RoundedBoxGeometry(32.2, 0.08, 0.10, 2, 0.015),
+      m.matDancheongJade,
+      pg,
+      { pos: [0, deckY + 0.22, -3.98] }
     );
     for (const frontSegX of [-9.35, 9.35]) {
       m.createMesh(
@@ -88,11 +160,77 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
         pg,
         { pos: [frontSegX, deckY + 0.48, 3.98] }
       );
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(13.3, 0.08, 0.10, 2, 0.015),
+        m.matDancheongJade,
+        pg,
+        { pos: [frontSegX, deckY + 0.26, 3.98] }
+      );
+    }
+    // 전·후면 난간 계자각(받침 동자주)
+    const railPostXs = [
+      -15.6, -13.4, -11.0, -8.6, -6.2, -3.8, -2.7,
+      0.0,
+      2.7, 3.8, 6.2, 8.6, 11.0, 13.4, 15.6
+    ];
+    for (const rpx of railPostXs) {
+      // 후면(계곡측) 전 구간
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(0.10, 0.56, 0.12, 2, 0.015),
+        m.matDarkTimber,
+        pg,
+        { pos: [rpx, deckY + 0.14, -3.98], tone: 0.90 }
+      );
+      // 전면(마당측) 중앙 돌계단 진입부(|x| < 2.6) 제외
+      if (Math.abs(rpx) >= 2.6) {
+        m.createMesh(
+          new C_ENGINE.RoundedBoxGeometry(0.10, 0.62, 0.12, 2, 0.015),
+          m.matDarkTimber,
+          pg,
+          { pos: [rpx, deckY + 0.17, 3.98], tone: 0.90 }
+        );
+      }
     }
 
-    // 3. 누각 배흘림기둥 16주 및 공포
-    const pXs = spec.columnXs;
-    const pZs = spec.columnLocalZs;
+    // 3. 누하주(마루 밑 기둥 24주 + 지면 화강암 초석) 및 상부 배흘림기둥 16주·공포
+    const lowerRowZs = [-3.4, 0, 3.4];
+    for (const px of pXs) {
+      for (const lz of lowerRowZs) {
+        const worldGroundY = getChagyeongruUnderGroundY(spec.x + px, spec.z + lz);
+        const groundLocalY = worldGroundY - spec.y;
+        const isCenterRow = lz === 0;
+
+        // 지면 안착 화강암 기초석 및 초석 (경사면에 묻혀 들뜸 방지)
+        const baseW = isCenterRow ? 0.80 : 0.96;
+        const capW = isCenterRow ? 0.64 : 0.78;
+        m.createMesh(
+          new C_ENGINE.RoundedBoxGeometry(baseW, 0.42, baseW, 2, 0.05),
+          m.matStone,
+          pg,
+          { pos: [px, groundLocalY - 0.08, lz], tone: 0.86 }
+        );
+        m.createMesh(
+          new C_ENGINE.RoundedBoxGeometry(capW, 0.16, capW, 2, 0.04),
+          m.matStone,
+          pg,
+          { pos: [px, groundLocalY + 0.17, lz], tone: 0.94 }
+        );
+
+        // 누하주 (초석 상단 ~ 마루 하부 멍에보/귀틀보까지 수직 지지)
+        const colBottomY = groundLocalY + 0.22;
+        const colTopY = deckY - 0.18;
+        const colH = Math.max(0.28, colTopY - colBottomY);
+        const rTop = isCenterRow ? 0.24 : 0.30;
+        const rBot = isCenterRow ? 0.27 : 0.34;
+        m.createMesh(
+          new C_ENGINE.CylinderGeometry(rTop, rBot, colH, 18),
+          m.matTimber,
+          pg,
+          { pos: [px, colBottomY + colH * 0.5, lz], tone: isCenterRow ? 0.82 : 0.87 }
+        );
+      }
+    }
+
     const colEntasisPts = [
       new C_ENGINE.Vector2(0.30, 0.0),
       new C_ENGINE.Vector2(0.34, 1.2),
@@ -102,23 +240,18 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
     ];
     for (const px of pXs) {
       for (const pz of pZs) {
+        // 마루 상면 기둥 밑 목조 받침(귀틀 결구부)
         m.createMesh(
-          new C_ENGINE.CylinderGeometry(0.31, 0.34, 2.6, 18),
-          m.matTimber,
+          new C_ENGINE.RoundedBoxGeometry(0.68, 0.06, 0.68, 2, 0.02),
+          m.matDarkTimber,
           pg,
-          { pos: [px, -0.45, pz], tone: 0.94 }
-        );
-        m.createMesh(
-          new C_ENGINE.RoundedBoxGeometry(0.84, 0.16, 0.84, 2, 0.04),
-          m.matStone,
-          pg,
-          { pos: [px, deckY + 0.08, pz] }
+          { pos: [px, deckY + 0.09, pz], tone: 0.90 }
         );
         m.createMesh(
           new C_ENGINE.LatheGeometry(colEntasisPts, 22),
           m.matTimber,
           pg,
-          { pos: [px, deckY + 0.14, pz], tone: 0.98 }
+          { pos: [px, deckY + 0.12, pz], tone: 0.98 }
         );
         for (let tier = 0; tier < 3; tier++) {
           const ty = deckY + 5.15 + tier * 0.22;

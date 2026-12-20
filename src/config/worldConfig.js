@@ -206,6 +206,37 @@ export const ANYANGRU_CONFIG = {
 };
 
 /**
+ * 차경루(안양루 양식) 하부 경사 지형 높이 SSOT
+ * - 마당(z >= -16.8)은 기존 평탄 높이(-0.82) 그대로 유지
+ * - 차경루 본체 아래(z ∈ [-25.0, -16.8], |x| < 22.5)만 계곡 쪽으로 완만히 하강시켜
+ *   전면→중앙→계곡열 누하주(기둥)가 자연스럽게 길어지도록 구성
+ */
+export function getChagyeongruUnderGroundY(x, z) {
+  const baseY = -0.82;
+  if (z >= -16.8) return baseY;
+
+  const absX = Math.abs(x);
+  let pavMask = 0;
+  if (absX <= 17.5) {
+    pavMask = 1;
+  } else if (absX < 22.5) {
+    const tx = (22.5 - absX) / 5.0;
+    pavMask = tx * tx * (3 - 2 * tx);
+  }
+
+  const tz = Math.min(1, Math.max(0, (-16.8 - z) / 7.2));
+  const smoothZ = tz * tz * (3 - 2 * tz);
+  const underDrop = 1.92 * smoothZ * pavMask;
+
+  if (z >= -25.0) {
+    return baseY - underDrop;
+  }
+
+  const d = -25.0 - z;
+  return baseY - underDrop - Math.min(4.2, d * 0.2) + Math.sin(x * 0.07) * Math.min(1.4, d * 0.035);
+}
+
+/**
  * 동쪽 연화지(蓮花池) · 청풍교(淸風橋) 좌표 단일 원본 (SSOT)
  */
 export const YEONHWAJI_CONFIG = {
