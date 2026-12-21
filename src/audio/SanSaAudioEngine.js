@@ -63,10 +63,12 @@ export class SanSaAudioEngine {
     this.waterGain = null;
     this.windGain = null;
     this.masterGain = null;
-    this.directOutGain = null;
-    this.mediaStreamDest = null;
-    this.bgStreamAudio = null;
-    this.bgBridgeActive = false;
+    this.useNativeZoneAudio =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    this.nativeZoneAudio = null;
+    this.nativeZoneAudioSrc = '';
+    this.nativeAudioStarted = false;
     this._mediaSessionBound = false;
     this._visibilityHandler = null;
     this.autoBellTimer = null;
@@ -154,6 +156,7 @@ export class SanSaAudioEngine {
   }
 
   async loadAllZoneAudioTracks() {
+    if (this.useNativeZoneAudio) return;
     if (this._realAudioLoadStarted || !this.ctx) return;
     this._realAudioLoadStarted = true;
 
@@ -392,6 +395,7 @@ export class SanSaAudioEngine {
     if (nextZone !== this.activeZone) {
       this.activeZone = nextZone;
       this.onZoneChange?.(AUDIO_ZONE_META[nextZone], { ...weights });
+      this.syncNativeZoneTrack();
       this.updateMediaSessionMetadata();
     }
 
@@ -412,7 +416,105 @@ export class SanSaAudioEngine {
     this.bellOnceAudio.volume = clamp01(Math.max(0.25, this.bellLevel));
   }
 
+  getNativeUrlForZone(zoneId) {
+    return this.zoneAudioUrls[zoneId] || this.zoneAudioUrls.courtyard || null;
+  }
+
+  getNativeVolumeForZone(zoneId) {
+    if (!this.isPlaying) return 0;
+    const sliderScale =
+      zoneId === 'yeonhwaji'
+        ? this.waterLevel
+        : zoneId === 'courtyard' || zoneId === 'indoor'
+          ? this.windLevel
+          : this.ambienceLevel;
+    const indoorScale = zoneId === 'indoor' ? this.indoorBleedLevel : 1.0;
+    const mix = this.zoneMixLevels[zoneId] ?? 0.9;
+    return clamp01(sliderScale * mix * indoorScale);
+  }
+
+  initNativeZoneAudio() {
+    if (!this.useNativeZoneAudio || this.nativeZoneAudio) return;
+    const url = this.getNativeUrlForZone(this.activeZone);
+    if (!url) return;
+
+    const audioEl = document.createElement('audio');
+    audioEl.setAttribute('playsinline', '');
+    audioEl.playsInline = true;
+    audioEl.loop = true;
+    audioEl.preload = 'auto';
+    audioEl.src = url;
+    audioEl.volume = this.getNativeVolumeForZone(this.activeZone);
+    audioEl.addEventListener('play', () => {
+      this.nativeAudioStarted = true;
+      this.updateMediaSessionState('playing');
+    });
+    audioEl.addEventListener('pause', () => {
+      if (!this.isPlaying) {
+        this.updateMediaSessionState('paused');
+      }
+    });
+    this.nativeZoneAudio = audioEl;
+    this.nativeZoneAudioSrc = url;
+  }
+
+  playNativeZoneAudio() {
+    if (!this.useNativeZoneAudio || !this.isPlaying) return;
+    this.initNativeZoneAudio();
+    if (!this.nativeZoneAudio) return;
+
+    const targetUrl = this.getNativeUrlForZone(this.activeZone);
+    if (targetUrl && this.nativeZoneAudioSrc !== targetUrl) {
+      this.nativeZoneAudio.src = targetUrl;
+      this.nativeZoneAudioSrc = targetUrl;
+    }
+    this.nativeZoneAudio.volume = this.getNativeVolumeForZone(this.activeZone);
+
+    if (this.nativeZoneAudio.paused) {
+      const p = this.nativeZoneAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this.nativeAudioStarted = true;
+          this.needsGestureUnlock = false;
+          this.updateMediaSessionState('playing');
+        }).catch(() => {
+          this.needsGestureUnlock = true;
+        });
+      }
+    }
+  }
+
+  pauseNativeZoneAudio() {
+    if (!this.nativeZoneAudio) return;
+    try {
+      this.nativeZoneAudio.pause();
+    } catch {}
+    this.updateMediaSessionState('paused');
+  }
+
+  syncNativeZoneTrack() {
+    if (!this.useNativeZoneAudio || !this.nativeZoneAudio) return;
+    const nextUrl = this.getNativeUrlForZone(this.activeZone);
+    if (!nextUrl) return;
+
+    this.nativeZoneAudio.volume = this.getNativeVolumeForZone(this.activeZone);
+    if (this.nativeZoneAudioSrc !== nextUrl) {
+      const shouldResume = this.isPlaying && !this.nativeZoneAudio.paused;
+      this.nativeZoneAudio.src = nextUrl;
+      this.nativeZoneAudioSrc = nextUrl;
+      if (shouldResume) {
+        this.nativeZoneAudio.play().catch(() => {});
+      }
+    }
+  }
+
   initContext() {
+    if (this.useNativeZoneAudio) {
+      this.initNativeZoneAudio();
+      this.setupMediaSession();
+      this.bindAudioLifecycleRecovery();
+      return;
+    }
     if (this.ctx) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -420,85 +522,13 @@ export class SanSaAudioEngine {
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = 0.85;
+    this.masterGain.connect(this.ctx.destination);
 
-    // 기본 직접 출력 게인 (백그라운드 <audio> 스트림 브릿지 활성화 전/폴백 시 사용)
-    this.directOutGain = this.ctx.createGain();
-    this.directOutGain.gain.value = 1.0;
-    this.masterGain.connect(this.directOutGain);
-    this.directOutGain.connect(this.ctx.destination);
-
-    this.initBackgroundAudioBridge();
     this.setupMediaSession();
     this.bindAudioLifecycleRecovery();
 
     this.setupContinuousStreams();
     this.loadAllZoneAudioTracks();
-  }
-
-  /**
-   * 모바일(iOS Safari · Android Chrome) 화면 꺼짐·백그라운드에서도 소리가 유지되도록
-   * Web Audio 출력을 MediaStreamDestination -> <audio> 미디어 세션으로 라우팅합니다.
-   */
-  initBackgroundAudioBridge() {
-    if (!this.ctx || typeof this.ctx.createMediaStreamDestination !== 'function') return;
-    try {
-      this.mediaStreamDest = this.ctx.createMediaStreamDestination();
-      this.masterGain.connect(this.mediaStreamDest);
-
-      const audioEl = document.createElement('audio');
-      audioEl.setAttribute('playsinline', '');
-      audioEl.playsInline = true;
-      audioEl.autoplay = false;
-      audioEl.loop = false;
-      audioEl.srcObject = this.mediaStreamDest.stream;
-      audioEl.volume = 1.0;
-      this.bgStreamAudio = audioEl;
-    } catch {
-      this.mediaStreamDest = null;
-      this.bgStreamAudio = null;
-    }
-  }
-
-  activateBackgroundAudioBridge() {
-    if (!this.isPlaying || !this.bgStreamAudio || !this.ctx || !this.directOutGain) return;
-    if (this.bgBridgeActive && !this.bgStreamAudio.paused) return;
-
-    try {
-      const playPromise = this.bgStreamAudio.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => {
-            if (!this.isPlaying) {
-              this.bgStreamAudio?.pause();
-              return;
-            }
-            this.bgBridgeActive = true;
-            // 이중 출력(에코/볼륨 2배) 방지를 위해 <audio> 스트림 재생 성공 시 직접 출력 뮤트
-            this.directOutGain.gain.setValueAtTime(0, this.ctx.currentTime);
-            this.updateMediaSessionState('playing');
-          })
-          .catch(() => {
-            this.bgBridgeActive = false;
-            this.directOutGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
-          });
-      }
-    } catch {
-      this.bgBridgeActive = false;
-      this.directOutGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
-    }
-  }
-
-  deactivateBackgroundAudioBridge() {
-    this.bgBridgeActive = false;
-    if (this.bgStreamAudio) {
-      try {
-        this.bgStreamAudio.pause();
-      } catch {}
-    }
-    if (this.ctx && this.directOutGain) {
-      this.directOutGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
-    }
-    this.updateMediaSessionState('paused');
   }
 
   setupMediaSession() {
@@ -520,9 +550,10 @@ export class SanSaAudioEngine {
     safeAction('play', () => {
       if (!this.isPlaying) {
         this.toggle();
+      } else if (this.useNativeZoneAudio) {
+        this.playNativeZoneAudio();
       } else {
         this.ctx?.resume().catch(() => {});
-        this.activateBackgroundAudioBridge();
       }
     });
     safeAction('pause', () => {
@@ -568,24 +599,27 @@ export class SanSaAudioEngine {
   }
 
   bindAudioLifecycleRecovery() {
-    if (!this.ctx) return;
-
-    this.ctx.addEventListener('statechange', () => {
-      if (!this.isPlaying || !this.ctx) return;
-      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-        this.ctx.resume().catch(() => {});
-      } else if (this.ctx.state === 'running') {
-        this.activateBackgroundAudioBridge();
-      }
-    });
-
-    if (typeof document !== 'undefined' && !this._visibilityHandler) {
-      this._visibilityHandler = () => {
+    if (this.ctx) {
+      this.ctx.addEventListener('statechange', () => {
         if (!this.isPlaying || !this.ctx) return;
         if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
           this.ctx.resume().catch(() => {});
         }
-        this.activateBackgroundAudioBridge();
+      });
+    }
+
+    if (typeof document !== 'undefined' && !this._visibilityHandler) {
+      this._visibilityHandler = () => {
+        if (!this.isPlaying) return;
+        if (this.useNativeZoneAudio) {
+          if (document.visibilityState === 'visible' && this.nativeZoneAudio?.paused) {
+            this.playNativeZoneAudio();
+          }
+          return;
+        }
+        if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+          this.ctx.resume().catch(() => {});
+        }
       };
       document.addEventListener('visibilitychange', this._visibilityHandler);
     }
@@ -871,13 +905,14 @@ export class SanSaAudioEngine {
     this.isPlaying = true;
     try {
       this.initContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
+      if (this.useNativeZoneAudio) {
+        this.playNativeZoneAudio();
+      } else if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {
           this.needsGestureUnlock = true;
         });
       }
       this.updateContinuousVolumes();
-      this.activateBackgroundAudioBridge();
       this.startBellRepeatCycle();
       this.scheduleNextBirdSong(4500);
     } catch {
@@ -894,10 +929,11 @@ export class SanSaAudioEngine {
     const unlockOnFirstGesture = () => {
       if (!this.isPlaying) return;
       this.initContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
+      if (this.useNativeZoneAudio) {
+        this.playNativeZoneAudio();
+      } else if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
-      this.activateBackgroundAudioBridge();
       this.updateContinuousVolumes();
       if (!this.birdSongTimer) {
         this.scheduleNextBirdSong(3200);
@@ -916,8 +952,10 @@ export class SanSaAudioEngine {
           this.bellLoopAudio.play().catch(() => {});
         }
       }
-      const bridgeReady = !this.bgStreamAudio || this.bgBridgeActive;
-      if (this.ctx && this.ctx.state === 'running' && !this.needsGestureUnlock && bridgeReady) {
+      const audioReady = this.useNativeZoneAudio
+        ? this.nativeAudioStarted && this.nativeZoneAudio && !this.nativeZoneAudio.paused
+        : this.ctx && this.ctx.state === 'running';
+      if (audioReady && !this.needsGestureUnlock) {
         removeGestureListeners();
       }
     };
@@ -929,7 +967,7 @@ export class SanSaAudioEngine {
 
   toggle() {
     this.initContext();
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (!this.useNativeZoneAudio && this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     this.isPlaying = !this.isPlaying;
@@ -937,11 +975,19 @@ export class SanSaAudioEngine {
 
     if (this.isPlaying) {
       this.bellOnceAudio?.pause();
-      this.activateBackgroundAudioBridge();
+      if (this.useNativeZoneAudio) {
+        this.playNativeZoneAudio();
+      } else {
+        this.updateMediaSessionState('playing');
+      }
       this.startBellRepeatCycle();
       this.scheduleNextBirdSong(3500);
     } else {
-      this.deactivateBackgroundAudioBridge();
+      if (this.useNativeZoneAudio) {
+        this.pauseNativeZoneAudio();
+      } else {
+        this.updateMediaSessionState('paused');
+      }
       this.stopBellRepeatCycle();
       this.stopBirdSongCycle();
       this.bellOnceAudio?.pause();
@@ -959,6 +1005,9 @@ export class SanSaAudioEngine {
     }
     if (this.bellOnceAudio) {
       this.bellOnceAudio.volume = clamp01(Math.max(0.25, this.bellLevel));
+    }
+    if (this.useNativeZoneAudio && this.nativeZoneAudio) {
+      this.nativeZoneAudio.volume = this.getNativeVolumeForZone(this.activeZone);
     }
 
     if (!this.ctx || !this.waterGain || !this.windGain) return;
