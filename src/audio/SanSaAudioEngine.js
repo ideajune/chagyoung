@@ -113,12 +113,11 @@ export class SanSaAudioEngine {
     };
     this._realAudioLoadStarted = false;
 
-    // 추후 경량 범종 MP3 파일 업로드 시 파일 경로(예: 'assets/audio/templebell.mp3')를 지정하면 자동 연동됩니다.
-    // 파일이 지정되지 않은 동안에는 주기적 합성음('딩~' 소리)을 재생하지 않습니다.
-    this.bellAudioUrl = null;
+    // 처마끝 풍경종 클릭 시 재생되는 실제 풍경음 음원 (출처·라이선스: ASSETS_LICENSE.md 참고)
+    this.bellAudioUrl = 'assets/audio/wind-bell.mp3';
     this.bellRepeatIntervalSec = 60;
-    this.bellPlayFraction = 0.50;
-    this.bellDefaultDurationSec = 35.03;
+    this.bellPlayFraction = 1.0;
+    this.bellDefaultDurationSec = 4.2;
     this.bellRepeatTimer = null;
     this.needsGestureUnlock = false;
 
@@ -398,40 +397,12 @@ export class SanSaAudioEngine {
 
   initExternalBellAudio(url) {
     this.bellAudioUrl = url;
-    this.bellLoopAudio = new Audio(url);
-    this.bellLoopAudio.loop = false;
-    this.bellLoopAudio.preload = 'none';
-    this.bellLoopAudio.volume = this.bellLevel;
+    this.bellLoopAudio = null;
 
     this.bellOnceAudio = new Audio(url);
     this.bellOnceAudio.loop = false;
-    this.bellOnceAudio.preload = 'none';
-    this.bellOnceAudio.volume = this.bellLevel;
-
-    const enforceFiftyPercentPlayLimit = (audioEl, getBaseVolume) => {
-      audioEl.addEventListener('timeupdate', () => {
-        if (audioEl.paused) return;
-        const fullDur =
-          Number.isFinite(audioEl.duration) && audioEl.duration > 2
-            ? audioEl.duration
-            : this.bellDefaultDurationSec;
-        const cutoffSec = fullDur * this.bellPlayFraction;
-        const fadeStartSec = Math.max(0, cutoffSec - 2.2);
-        const cur = audioEl.currentTime;
-
-        if (cur >= cutoffSec) {
-          audioEl.pause();
-          audioEl.currentTime = 0;
-          audioEl.volume = clamp01(getBaseVolume());
-        } else if (cur > fadeStartSec) {
-          const fadeRatio = Math.max(0, (cutoffSec - cur) / (cutoffSec - fadeStartSec));
-          audioEl.volume = clamp01(getBaseVolume() * fadeRatio);
-        }
-      });
-    };
-
-    enforceFiftyPercentPlayLimit(this.bellLoopAudio, () => this.bellLevel);
-    enforceFiftyPercentPlayLimit(this.bellOnceAudio, () => Math.max(0.25, this.bellLevel));
+    this.bellOnceAudio.preload = 'auto';
+    this.bellOnceAudio.volume = clamp01(Math.max(0.25, this.bellLevel));
   }
 
   initContext() {
@@ -880,18 +851,13 @@ export class SanSaAudioEngine {
   strikeWindBell(intensity = 0.85) {
     const vol = clamp01(Math.max(0.25, intensity * Math.max(0.45, this.bellLevel)));
 
-    if (!this.bellLoopAudio || !this.bellOnceAudio) {
-      return;
-    }
-
-    if (this.isPlaying && !this.bellLoopAudio.paused) {
-      this.bellLoopAudio.volume = Math.max(this.bellLoopAudio.volume, vol);
+    if (!this.bellOnceAudio) {
       return;
     }
 
     try {
       this.bellOnceAudio.pause();
-      this.bellOnceAudio.currentTime = 0.50;
+      this.bellOnceAudio.currentTime = 0;
       this.bellOnceAudio.volume = vol;
       this.bellOnceAudio
         .play()
