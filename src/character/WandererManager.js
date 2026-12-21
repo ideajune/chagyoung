@@ -13,6 +13,8 @@ import {
   ANYANGRU_CONFIG,
   ANYANGRU_CUSHIONS,
   COURTYARD_CONFIG,
+  YEONHWAJI_CONFIG,
+  getCheongpungBridgeY,
   getHallCushionByIndex,
   selectNearestHallCushion
 } from '../config/worldConfig.js';
@@ -70,6 +72,8 @@ export class WandererManager {
     this.velocity = new C_ENGINE.Vector3();
     this.keys = { w: false, a: false, s: false, d: false };
     this.waypoints = [];
+    this.waypointStallTime = 0;
+    this.lastWaypointDist = Infinity;
     this.journeyFinalSpotId = null;
     this.pendingMeditationOnArrival = false;
     this.targetCushion = null;
@@ -753,11 +757,18 @@ export class WandererManager {
     let steerX = 0;
     let steerZ = 0;
 
+    const br = YEONHWAJI_CONFIG.bridge;
+    const onBridgeNow =
+      posX >= br.passMinX &&
+      posX <= br.passMaxX &&
+      posZ >= (br.pondPassMinZ ?? br.minZ) &&
+      posZ <= (br.pondPassMaxZ ?? br.maxZ);
+
     for (const o of obstacles) {
       const rx = posX - o.x;
       const rz = posZ - o.z;
       const dist = Math.hypot(rx, rz);
-      const avoidR = o.r + 0.42;
+      const avoidR = o.r + (onBridgeNow ? 0.24 : 0.42);
       if (dist >= avoidR) continue;
 
       // 내 위치 -> 상대방 방향 벡터
@@ -768,6 +779,16 @@ export class WandererManager {
 
       const t = Math.max(0, Math.min(1, (avoidR - dist) / Math.max(0.05, avoidR - o.r * 0.85)));
       const weight = t * t;
+
+      // 좁은 청풍교 위에서는 뒤로 밀리지 않고 다리 폭(Z축) 안에서만 부드럽게 비켜 지나감
+      if (onBridgeNow) {
+        const zSign = posZ >= o.z ? 1 : -1;
+        const canShift =
+          zSign > 0 ? posZ < br.maxZ - 0.14 : posZ > br.minZ + 0.14;
+        const finalZSign = canShift ? zSign : -zSign;
+        steerZ += finalZSign * spd * weight * 0.65;
+        continue;
+      }
 
       // 진행 방향 기준 좌/우 측면 회피 벡터 산출 후 벽·기둥이 없는 열린 방향 우선 선택
       const cross = dirX * toZ - dirZ * toX;
@@ -844,6 +865,8 @@ export class WandererManager {
       allowedSeatKey,
       otherPeople
     );
+    this.waypointStallTime = 0;
+    this.lastWaypointDist = Infinity;
     this.journeyFinalSpotId = spotId;
     this.pendingMeditationOnArrival = meditateOnArrival;
     this.cameraController.returnToFollow();
@@ -921,8 +944,47 @@ export class WandererManager {
         z >= MURYANGSUJEON_CONFIG.stylobateMinZ &&
         z <= MURYANGSUJEON_CONFIG.stylobateMaxZ
       );
-      // 3) 동쪽 연화지 청풍교 아치 (y ≈ 0.05)
-      testPlane(0.05, (x, z) => x >= 20.1 && x <= 36.9 && z >= -5.75 && z <= -3.25);
+      // 3) 동쪽 연화지 청풍교 곡면 아치 정밀 교차 검사 (getCheongpungBridgeY 곡률 반영)
+      const br = YEONHWAJI_CONFIG.bridge;
+      const tLow = (-0.82 - ray.origin.y) / ray.direction.y;
+      const tHigh = (0.45 - ray.origin.y) / ray.direction.y;
+      const tStart = Math.max(0.1, Math.min(tLow, tHigh));
+      const tEnd = Math.min(95, Math.max(tLow, tHigh));
+      if (tEnd > tStart && tStart < bestT) {
+        const samples = 14;
+        let prevT = tStart;
+        let prevDiff = null;
+        for (let s = 0; s <= samples; s++) {
+          const ts = tStart + ((tEnd - tStart) * s) / samples;
+          const rx = ray.origin.x + ray.direction.x * ts;
+          const ry = ray.origin.y + ray.direction.y * ts;
+          const rz = ray.origin.z + ray.direction.z * ts;
+          const diff = ry - getCheongpungBridgeY(rx);
+          if (
+            prevDiff !== null &&
+            ((prevDiff >= 0 && diff <= 0) || (prevDiff <= 0 && diff >= 0))
+          ) {
+            const frac = Math.abs(prevDiff) / (Math.abs(prevDiff) + Math.abs(diff) + 1e-6);
+            const hitT = prevT + (ts - prevT) * frac;
+            if (hitT > 0.1 && hitT < bestT) {
+              const hx = ray.origin.x + ray.direction.x * hitT;
+              const hz = ray.origin.z + ray.direction.z * hitT;
+              if (
+                hx >= br.passMinX &&
+                hx <= br.passMaxX &&
+                hz >= br.deckMinZ &&
+                hz <= br.deckMaxZ
+              ) {
+                bestT = hitT;
+                hitPoint = new C_ENGINE.Vector3(hx, getCheongpungBridgeY(hx), hz);
+              }
+            }
+            break;
+          }
+          prevT = ts;
+          prevDiff = diff;
+        }
+      }
       // 4) 기본 마당·정원 지면 (y = -0.78)
       testPlane(COURTYARD_CONFIG.groundY, null);
     }
@@ -1589,8 +1651,18 @@ export class WandererManager {
             Math.hypot(selfPos.x - o.x, selfPos.z - o.z) <= o.r + 0.16
         );
 
-      if (distSq <= 0.03 || finalOccupied) {
-        if (!finalOccupied) {
+      const distNow = Math.sqrt(distSq);
+      if (distNow < this.lastWaypointDist - 0.015) {
+        this.lastWaypointDist = distNow;
+        this.waypointStallTime = 0;
+      } else {
+        this.waypointStallTime += dt;
+      }
+      const stalledAtWaypoint =
+        (distNow < 0.75 && this.waypointStallTime > 0.55) || this.waypointStallTime > 1.4;
+
+      if (distSq <= 0.035 || finalOccupied || stalledAtWaypoint) {
+        if (!finalOccupied && !stalledAtWaypoint) {
           const snapAllowedSeat =
             this.pendingHallMeditationOnArrival && this.targetHallCushion
               ? `hall:${this.targetHallCushion.index}`
@@ -1610,6 +1682,8 @@ export class WandererManager {
           selfPos.y = getGroundHeightAt(selfPos.x, selfPos.z);
         }
         this.waypoints.shift();
+        this.waypointStallTime = 0;
+        this.lastWaypointDist = Infinity;
 
         if (this.waypoints.length === 0) {
           this.destinationMarker.visible = false;

@@ -272,15 +272,28 @@ export function clampWalkableXZ(
     cx = Math.max(-anyangruHalfX, Math.min(anyangruHalfX, cx));
   }
 
-  // 청풍교 상판·난간 영역 클릭/진입 시 연못 바깥으로 튕겨나가지 않고 다리 보행 중앙선으로 정확히 정렬
+  // 청풍교 상판·난간 영역 클릭 또는 다리 위 보행 시 연못 타원 바깥으로 튕겨나가지 않도록 보행 차선 내부로 안정 정렬
   const br = YEONHWAJI_CONFIG.bridge;
+  const brPondMinZ = br.pondPassMinZ ?? br.minZ;
+  const brPondMaxZ = br.pondPassMaxZ ?? br.maxZ;
+  const prevWasOnBridge =
+    prevX !== null &&
+    prevZ !== null &&
+    prevX >= br.passMinX &&
+    prevX <= br.passMaxX &&
+    prevZ >= brPondMinZ &&
+    prevZ <= brPondMaxZ;
+
   if (
     prevX === null &&
-    cx >= br.minX - 0.3 &&
-    cx <= br.maxX + 0.3 &&
+    cx >= br.passMinX - 0.1 &&
+    cx <= br.passMaxX + 0.1 &&
     cz >= (br.deckMinZ ?? -5.75) - 0.15 &&
     cz <= (br.deckMaxZ ?? -3.25) + 0.15
   ) {
+    cz = Math.max(br.minZ + 0.08, Math.min(br.maxZ - 0.08, cz));
+  } else if (prevWasOnBridge && cx >= br.passMinX - 0.25 && cx <= br.passMaxX + 0.25) {
+    // 다리 위 보행 중 난간/연못 틈새로 이탈하여 다리 초입으로 튕겨 되돌아가는 현상 원천 차단
     cz = Math.max(br.minZ + 0.04, Math.min(br.maxZ - 0.04, cz));
   }
 
@@ -428,6 +441,11 @@ export function clampWalkableXZ(
 
     for (const c of obs.circles) {
       pushOutFromCircle(c.x, c.z, c.r, 0.01, -1);
+    }
+
+    // 다리 위에서 보행 중 동적 인물 회피에 밀려도 난간·연못 경계 밖으로 튀어나가지 않도록 매 반복마다 보호
+    if (prevWasOnBridge && cx >= br.passMinX - 0.15 && cx <= br.passMaxX + 0.15) {
+      cz = Math.max(br.minZ + 0.04, Math.min(br.maxZ - 0.04, cz));
     }
 
     if (obs.ponds) {
@@ -726,50 +744,95 @@ export function buildWalkPath(startPos, endPos, targetSeat = null, dynamicCircle
     return bestX;
   };
 
-  if (startOnMuryang && !endOnMuryang) {
-    if (clampedEnd.z > MURYANGSUJEON_CONFIG.stylobateMaxZ) {
-      stageTargets.push({ x: 0.0, z: mPortal.rearUpperZ });
-      stageTargets.push({ x: 0.0, z: mPortal.rearLowerZ });
-    } else {
-      const sx = pickNearestFrontStairX(startPos.x);
-      stageTargets.push({ x: sx, z: mPortal.upperZ });
-      stageTargets.push({ x: sx, z: mPortal.lowerZ });
-    }
-  }
-  if (startOnAnyang && !endOnAnyang) {
-    stageTargets.push({ x: 0.0, z: aPortal.upperZ });
-    stageTargets.push({ x: 0.0, z: aPortal.lowerZ });
-  }
-  if (!startOnMuryang && endOnMuryang) {
-    if (startPos.z > MURYANGSUJEON_CONFIG.stylobateMaxZ) {
-      stageTargets.push({ x: 0.0, z: mPortal.rearLowerZ });
-      stageTargets.push({ x: 0.0, z: mPortal.rearUpperZ });
-    } else {
-      const sx = pickNearestFrontStairX(clampedEnd.x);
-      stageTargets.push({ x: sx, z: mPortal.lowerZ });
-      stageTargets.push({ x: sx, z: mPortal.upperZ });
-    }
-  }
-  if (!startOnAnyang && endOnAnyang) {
-    stageTargets.push({ x: 0.0, z: aPortal.lowerZ });
-    stageTargets.push({ x: 0.0, z: aPortal.upperZ });
-  }
+  const br = YEONHWAJI_CONFIG.bridge;
+  const brPondMinZ = br.pondPassMinZ ?? br.minZ;
+  const brPondMaxZ = br.pondPassMaxZ ?? br.maxZ;
+  const isOnBridgeZone = (p) =>
+    p.x >= br.passMinX &&
+    p.x <= br.passMaxX &&
+    p.z >= brPondMinZ &&
+    p.z <= brPondMaxZ;
 
-  stageTargets.push({ x: clampedEnd.x, z: clampedEnd.z });
+  const startOnBridge = isOnBridgeZone(startPos);
+  const endOnBridge = isOnBridgeZone(clampedEnd);
+
+  // 청풍교 전용 안정 경유지: 다리 위 이동 시 초입으로 되돌아가거나 연못을 빙 도는 루프 원천 방지
+  const bridgeWestEntry = { x: br.passMinX - 0.45, z: br.centerZ, directBridge: false };
+  const bridgeEastEntry = { x: br.passMaxX + 0.45, z: br.centerZ, directBridge: false };
+  const clampBridgeZ = (z) => Math.max(br.minZ + 0.08, Math.min(br.maxZ - 0.08, z));
+
+  if (startOnBridge && endOnBridge) {
+    // 다리 위 -> 다리 위: 초입으로 나가지 않고 다리 상판을 따라 직선 이동
+    stageTargets.push({ x: clampedEnd.x, z: clampBridgeZ(clampedEnd.z), directBridge: true });
+  } else {
+    if (startOnBridge && !endOnBridge) {
+      // 다리 위 -> 다리 밖: 총 이동 거리가 짧은 양 끝 출구로 먼저 직선 하교
+      const westCost =
+        Math.abs(startPos.x - bridgeWestEntry.x) +
+        Math.hypot(clampedEnd.x - bridgeWestEntry.x, clampedEnd.z - bridgeWestEntry.z);
+      const eastCost =
+        Math.abs(startPos.x - bridgeEastEntry.x) +
+        Math.hypot(clampedEnd.x - bridgeEastEntry.x, clampedEnd.z - bridgeEastEntry.z);
+      const exitPt = westCost <= eastCost ? bridgeWestEntry : bridgeEastEntry;
+      stageTargets.push({ x: exitPt.x, z: exitPt.z, directBridge: true });
+    }
+
+    if (startOnMuryang && !endOnMuryang) {
+      if (clampedEnd.z > MURYANGSUJEON_CONFIG.stylobateMaxZ) {
+        stageTargets.push({ x: 0.0, z: mPortal.rearUpperZ });
+        stageTargets.push({ x: 0.0, z: mPortal.rearLowerZ });
+      } else {
+        const sx = pickNearestFrontStairX(startPos.x);
+        stageTargets.push({ x: sx, z: mPortal.upperZ });
+        stageTargets.push({ x: sx, z: mPortal.lowerZ });
+      }
+    }
+    if (startOnAnyang && !endOnAnyang) {
+      stageTargets.push({ x: 0.0, z: aPortal.upperZ });
+      stageTargets.push({ x: 0.0, z: aPortal.lowerZ });
+    }
+    if (!startOnMuryang && endOnMuryang) {
+      if (startPos.z > MURYANGSUJEON_CONFIG.stylobateMaxZ) {
+        stageTargets.push({ x: 0.0, z: mPortal.rearLowerZ });
+        stageTargets.push({ x: 0.0, z: mPortal.rearUpperZ });
+      } else {
+        const sx = pickNearestFrontStairX(clampedEnd.x);
+        stageTargets.push({ x: sx, z: mPortal.lowerZ });
+        stageTargets.push({ x: sx, z: mPortal.upperZ });
+      }
+    }
+    if (!startOnAnyang && endOnAnyang) {
+      stageTargets.push({ x: 0.0, z: aPortal.lowerZ });
+      stageTargets.push({ x: 0.0, z: aPortal.upperZ });
+    }
+
+    if (!startOnBridge && endOnBridge) {
+      // 다리 밖 -> 다리 위: 출발지에서 더 가까운 다리 초입으로 접근 후 다리 중앙선을 따라 직선 진입
+      const westDist = Math.hypot(startPos.x - bridgeWestEntry.x, startPos.z - bridgeWestEntry.z);
+      const eastDist = Math.hypot(startPos.x - bridgeEastEntry.x, startPos.z - bridgeEastEntry.z);
+      const entryPt = westDist <= eastDist ? bridgeWestEntry : bridgeEastEntry;
+      stageTargets.push({ x: entryPt.x, z: entryPt.z });
+      stageTargets.push({ x: clampedEnd.x, z: clampBridgeZ(clampedEnd.z), directBridge: true });
+    } else {
+      stageTargets.push({ x: clampedEnd.x, z: clampedEnd.z });
+    }
+  }
 
   const points = [];
   let curX = startPos.x;
   let curZ = startPos.z;
 
   for (const stage of stageTargets) {
-    const subPath = findObstacleFreePath(
-      curX,
-      curZ,
-      stage.x,
-      stage.z,
-      allowedSeats,
-      dynamicCircles
-    );
+    const subPath = stage.directBridge
+      ? [{ x: stage.x, z: stage.z }]
+      : findObstacleFreePath(
+          curX,
+          curZ,
+          stage.x,
+          stage.z,
+          allowedSeats,
+          dynamicCircles
+        );
     for (const pt of subPath) {
       const y = getGroundHeightAt(pt.x, pt.z);
       points.push(new C_ENGINE.Vector3(pt.x, y, pt.z));

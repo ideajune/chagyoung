@@ -244,17 +244,21 @@ export const YEONHWAJI_CONFIG = {
   cz: -4.5,
   rx: 6.75,
   rz: 8.35,
-  collisionRx: 7.95,
-  collisionRz: 9.35,
+  // 호안 자연 화강암 바위 외곽 및 캐릭터 반경(~0.45m)을 모두 감싸 바위 관통 차단
+  collisionRx: 8.32,
+  collisionRz: 9.85,
   waterY: -0.92,
   bedY: -2.05,
   bridge: {
     minX: 20.6,
     maxX: 36.4,
-    passMinX: 20.1,
-    passMaxX: 36.9,
+    passMinX: 19.8,
+    passMaxX: 37.2,
     minZ: -5.12,
     maxZ: -3.88,
+    // 연못 타원 예외 통과 Z 범위(난간 충돌 벽 -5.18 / -3.82 안쪽까지 완전히 겹쳐 틈새 튕김 방지)
+    pondPassMinZ: -5.24,
+    pondPassMaxZ: -3.76,
     deckMinZ: -5.75,
     deckMaxZ: -3.25,
     centerZ: -4.5,
@@ -530,6 +534,16 @@ export const SPACE_OBSTACLES = {
       { x: -34.2, z: 2.2, r: 1.05, label: 'west_bench' },
       { x: -22.8, z: -11.4, r: 1.05, label: 'west_bench' },
 
+      // 8-1. 연화지 북동쪽 4단 자연 화강암 폭포 바위 군락 정밀 충돌원 (동·북측 산책로 여유 보존, 바위·폭포 침투 완전 차단)
+      { x: 36.07, z: 5.55, r: 1.88, label: 'waterfall_rock' },
+      { x: 35.44, z: 3.76, r: 1.92, label: 'waterfall_rock' },
+      { x: 34.72, z: 2.21, r: 1.68, label: 'waterfall_rock' },
+      { x: 33.97, z: 1.32, r: 1.42, label: 'waterfall_rock' },
+      { x: 29.06, z: 6.17, r: 1.95, label: 'waterfall_rock' },
+      { x: 28.50, z: 4.38, r: 1.88, label: 'waterfall_rock' },
+      { x: 28.47, z: 3.18, r: 1.45, label: 'waterfall_rock' },
+      { x: 31.84, z: 3.15, r: 2.28, label: 'waterfall_rock' },
+
       // 9. 청풍사 내부 고주(4주) — 실내 명상 방석(40석)은 Navigation.js에서 동적 회피/착석 예외 처리
       ...MURYANGSUJEON_CONFIG.interior.innerColumns.map(([x, z]) => ({
         x,
@@ -547,8 +561,8 @@ export const SPACE_OBSTACLES = {
         bridge: {
           minX: YEONHWAJI_CONFIG.bridge.passMinX,
           maxX: YEONHWAJI_CONFIG.bridge.passMaxX,
-          minZ: YEONHWAJI_CONFIG.bridge.minZ,
-          maxZ: YEONHWAJI_CONFIG.bridge.maxZ
+          minZ: YEONHWAJI_CONFIG.bridge.pondPassMinZ,
+          maxZ: YEONHWAJI_CONFIG.bridge.pondPassMaxZ
         }
       }
     ],
@@ -598,11 +612,11 @@ export const SPACE_OBSTACLES = {
       { minX: 15.8, maxX: 20.8, minZ: -23.6, maxZ: -15.2 },
 
       // 동쪽 청풍교 남·북 난간 충돌 벽 (캐릭터·삿갓 관통 방지 및 양 끝 진입로 유도)
-      { minX: 20.3, maxX: 36.7, minZ: -6.25, maxZ: -5.18 },
-      { minX: 20.3, maxX: 36.7, minZ: -3.82, maxZ: -2.75 },
+      { minX: 20.1, maxX: 36.9, minZ: -6.25, maxZ: -5.18 },
+      { minX: 20.1, maxX: 36.9, minZ: -3.82, maxZ: -2.75 },
 
-      // 연화지 북동쪽 암벽 소폭포 바위 군락 충돌 경계
-      { minX: 28.0, maxX: 36.2, minZ: 3.1, maxZ: 7.4 },
+      // 연화지 북동쪽 4단 자연 화강암 폭포 본체 충돌 경계 (세부 외곽 바위는 위 waterfall_rock 충돌원 병행)
+      { minX: 27.6, maxX: 36.4, minZ: 2.1, maxZ: 7.8 },
 
       // 동·서쪽 정원/연못 테라스 남·북 경계 (외곽 산자락 진입 차단, 연못 호안 산책로 여유 확보)
       { minX: 20.6, maxX: 40.5, minZ: -23.6, maxZ: -15.4 },
