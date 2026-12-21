@@ -46,7 +46,7 @@ export class BuseoksaBuilder {
 
     // 1. 360° 마당 및 산자락 지형 메쉬 (동쪽 연화지·서쪽 소원 연등 정원 테라스 및 연못 분지 포함)
     this.buseoksaGroundMat = m.matGround.clone();
-    const groundGeo = new C_ENGINE.PlaneGeometry(340, 320, 112, 160);
+    const groundGeo = new C_ENGINE.PlaneGeometry(340, 320, 128, 180);
     groundGeo.rotateX(-Math.PI / 2);
     const gPos = groundGeo.getAttribute('position');
     const pond = YEONHWAJI_CONFIG;
@@ -67,7 +67,7 @@ export class BuseoksaBuilder {
         const flatHalfX = 22.0 + wingBlend * 18.5;
         const sideDist = Math.max(0, Math.abs(x) - flatHalfX);
         const sideLift = Math.min(7.5, Math.pow(sideDist * 0.075, 1.35) * 4.4);
-        const underBaseY = z < -16.8 ? getChagyeongruUnderGroundY(x, z) : -0.82;
+        const underBaseY = z < -16.4 ? getChagyeongruUnderGroundY(x, z) : -0.82;
         y = underBaseY + sideLift + Math.sin(x * 0.2 + z * 0.18) * 0.025;
 
         // 동쪽 연화지 연못 분지 깊이 굴착
@@ -123,7 +123,7 @@ export class BuseoksaBuilder {
     }
 
     for (let tier = 0; tier < 3; tier++) {
-      for (let bx = -28; bx <= 28; bx += 1.85) {
+      for (let bx = -16.8; bx <= 16.8; bx += 1.85) {
         const stoneX = bx + (tier % 2) * 0.35;
         const stoneZ = -24.6 + tier * 0.18;
         const terrainAtWall = getChagyeongruUnderGroundY(stoneX, stoneZ);

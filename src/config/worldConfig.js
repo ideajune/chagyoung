@@ -207,33 +207,33 @@ export const ANYANGRU_CONFIG = {
 
 /**
  * 차경루(안양루 양식) 하부 경사 지형 높이 SSOT
- * - 마당(z >= -16.8)은 기존 평탄 높이(-0.82) 그대로 유지
- * - 차경루 본체 아래(z ∈ [-25.0, -16.8], |x| < 22.5)만 계곡 쪽으로 완만히 하강시켜
- *   전면→중앙→계곡열 누하주(기둥)가 자연스럽게 길어지도록 구성
+ * - 마당(z >= -16.4)은 기존 평탄 높이(-0.82) 그대로 유지
+ * - 차경루 본체 아래(z ∈ [-25.0, -16.4], |x| < 20.2)를 부석사 안양루·봉정사 만세루처럼
+ *   가파른 산지 경사로 하강시켜 전면(단층 진입) → 중앙(중간 누하주) → 계곡열(약 4.5m 장대 누하주) 비례를 구현
  */
 export function getChagyeongruUnderGroundY(x, z) {
   const baseY = -0.82;
-  if (z >= -16.8) return baseY;
+  if (z >= -16.4) return baseY;
 
   const absX = Math.abs(x);
   let pavMask = 0;
-  if (absX <= 17.5) {
+  if (absX <= 16.8) {
     pavMask = 1;
-  } else if (absX < 22.5) {
-    const tx = (22.5 - absX) / 5.0;
+  } else if (absX < 20.2) {
+    const tx = (20.2 - absX) / 3.4;
     pavMask = tx * tx * (3 - 2 * tx);
   }
 
-  const tz = Math.min(1, Math.max(0, (-16.8 - z) / 7.2));
+  const tz = Math.min(1, Math.max(0, (-16.4 - z) / 6.6));
   const smoothZ = tz * tz * (3 - 2 * tz);
-  const underDrop = 1.92 * smoothZ * pavMask;
+  const underDrop = 4.05 * smoothZ * pavMask;
 
   if (z >= -25.0) {
     return baseY - underDrop;
   }
 
   const d = -25.0 - z;
-  return baseY - underDrop - Math.min(4.2, d * 0.2) + Math.sin(x * 0.07) * Math.min(1.4, d * 0.035);
+  return baseY - underDrop - Math.min(3.6, d * 0.18) + Math.sin(x * 0.07) * Math.min(1.4, d * 0.035);
 }
 
 /**
@@ -600,6 +600,9 @@ export const SPACE_OBSTACLES = {
       // 동쪽 청풍교 남·북 난간 충돌 벽 (캐릭터·삿갓 관통 방지 및 양 끝 진입로 유도)
       { minX: 20.3, maxX: 36.7, minZ: -6.25, maxZ: -5.18 },
       { minX: 20.3, maxX: 36.7, minZ: -3.82, maxZ: -2.75 },
+
+      // 연화지 북동쪽 암벽 소폭포 바위 군락 충돌 경계
+      { minX: 28.0, maxX: 36.2, minZ: 3.1, maxZ: 7.4 },
 
       // 동·서쪽 정원/연못 테라스 남·북 경계 (외곽 산자락 진입 차단, 연못 호안 산책로 여유 확보)
       { minX: 20.6, maxX: 40.5, minZ: -23.6, maxZ: -15.4 },

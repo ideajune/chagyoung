@@ -200,28 +200,28 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
         const groundLocalY = worldGroundY - spec.y;
         const isCenterRow = lz === 0;
 
-        // 지면 안착 화강암 기초석 및 초석 (경사면에 묻혀 들뜸 방지)
-        const baseW = isCenterRow ? 0.80 : 0.96;
-        const capW = isCenterRow ? 0.64 : 0.78;
+        // 지면 안착 화강암 기초석 및 초석 (가파른 경사면에서도 들뜸 없이 깊게 매립)
+        const baseW = isCenterRow ? 0.84 : 1.02;
+        const capW = isCenterRow ? 0.66 : 0.82;
         m.createMesh(
-          new C_ENGINE.RoundedBoxGeometry(baseW, 0.42, baseW, 2, 0.05),
+          new C_ENGINE.RoundedBoxGeometry(baseW, 0.72, baseW, 2, 0.05),
           m.matStone,
           pg,
-          { pos: [px, groundLocalY - 0.08, lz], tone: 0.86 }
+          { pos: [px, groundLocalY - 0.22, lz], tone: 0.86 }
         );
         m.createMesh(
-          new C_ENGINE.RoundedBoxGeometry(capW, 0.16, capW, 2, 0.04),
+          new C_ENGINE.RoundedBoxGeometry(capW, 0.18, capW, 2, 0.04),
           m.matStone,
           pg,
-          { pos: [px, groundLocalY + 0.17, lz], tone: 0.94 }
+          { pos: [px, groundLocalY + 0.18, lz], tone: 0.94 }
         );
 
         // 누하주 (초석 상단 ~ 마루 하부 멍에보/귀틀보까지 수직 지지)
-        const colBottomY = groundLocalY + 0.22;
+        const colBottomY = groundLocalY + 0.24;
         const colTopY = deckY - 0.18;
         const colH = Math.max(0.28, colTopY - colBottomY);
-        const rTop = isCenterRow ? 0.24 : 0.30;
-        const rBot = isCenterRow ? 0.27 : 0.34;
+        const rTop = isCenterRow ? 0.25 : 0.31;
+        const rBot = isCenterRow ? 0.29 : 0.37;
         m.createMesh(
           new C_ENGINE.CylinderGeometry(rTop, rBot, colH, 18),
           m.matTimber,
@@ -229,6 +229,16 @@ export function buildChagyeongruPavilion(parent, spec, materials) {
           { pos: [px, colBottomY + colH * 0.5, lz], tone: isCenterRow ? 0.82 : 0.87 }
         );
       }
+    }
+
+    // 장대 누하주(중앙·계곡열) 상부 수평 결구 창방(누하 인방) 보강
+    for (const braceZ of [-3.4, 0]) {
+      m.createMesh(
+        new C_ENGINE.RoundedBoxGeometry(30.4, 0.20, 0.22, 2, 0.02),
+        m.matDarkTimber,
+        pg,
+        { pos: [0, deckY - 0.62, braceZ], tone: 0.84 }
+      );
     }
 
     const colEntasisPts = [
