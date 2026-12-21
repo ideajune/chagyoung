@@ -63,6 +63,12 @@ export class SanSaAudioEngine {
     this.waterGain = null;
     this.windGain = null;
     this.masterGain = null;
+    this.directOutGain = null;
+    this.mediaStreamDest = null;
+    this.bgStreamAudio = null;
+    this.bgBridgeActive = false;
+    this._mediaSessionBound = false;
+    this._visibilityHandler = null;
     this.autoBellTimer = null;
     this.birdSongTimer = null;
 
@@ -386,6 +392,7 @@ export class SanSaAudioEngine {
     if (nextZone !== this.activeZone) {
       this.activeZone = nextZone;
       this.onZoneChange?.(AUDIO_ZONE_META[nextZone], { ...weights });
+      this.updateMediaSessionMetadata();
     }
 
     this.updateContinuousVolumes(0.65);
@@ -413,10 +420,175 @@ export class SanSaAudioEngine {
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = 0.85;
-    this.masterGain.connect(this.ctx.destination);
+
+    // 기본 직접 출력 게인 (백그라운드 <audio> 스트림 브릿지 활성화 전/폴백 시 사용)
+    this.directOutGain = this.ctx.createGain();
+    this.directOutGain.gain.value = 1.0;
+    this.masterGain.connect(this.directOutGain);
+    this.directOutGain.connect(this.ctx.destination);
+
+    this.initBackgroundAudioBridge();
+    this.setupMediaSession();
+    this.bindAudioLifecycleRecovery();
 
     this.setupContinuousStreams();
     this.loadAllZoneAudioTracks();
+  }
+
+  /**
+   * 모바일(iOS Safari · Android Chrome) 화면 꺼짐·백그라운드에서도 소리가 유지되도록
+   * Web Audio 출력을 MediaStreamDestination -> <audio> 미디어 세션으로 라우팅합니다.
+   */
+  initBackgroundAudioBridge() {
+    if (!this.ctx || typeof this.ctx.createMediaStreamDestination !== 'function') return;
+    try {
+      this.mediaStreamDest = this.ctx.createMediaStreamDestination();
+      this.masterGain.connect(this.mediaStreamDest);
+
+      const audioEl = document.createElement('audio');
+      audioEl.setAttribute('playsinline', '');
+      audioEl.playsInline = true;
+      audioEl.autoplay = false;
+      audioEl.loop = false;
+      audioEl.srcObject = this.mediaStreamDest.stream;
+      audioEl.volume = 1.0;
+      this.bgStreamAudio = audioEl;
+    } catch {
+      this.mediaStreamDest = null;
+      this.bgStreamAudio = null;
+    }
+  }
+
+  activateBackgroundAudioBridge() {
+    if (!this.isPlaying || !this.bgStreamAudio || !this.ctx || !this.directOutGain) return;
+    if (this.bgBridgeActive && !this.bgStreamAudio.paused) return;
+
+    try {
+      const playPromise = this.bgStreamAudio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (!this.isPlaying) {
+              this.bgStreamAudio?.pause();
+              return;
+            }
+            this.bgBridgeActive = true;
+            // 이중 출력(에코/볼륨 2배) 방지를 위해 <audio> 스트림 재생 성공 시 직접 출력 뮤트
+            this.directOutGain.gain.setValueAtTime(0, this.ctx.currentTime);
+            this.updateMediaSessionState('playing');
+          })
+          .catch(() => {
+            this.bgBridgeActive = false;
+            this.directOutGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+          });
+      }
+    } catch {
+      this.bgBridgeActive = false;
+      this.directOutGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+    }
+  }
+
+  deactivateBackgroundAudioBridge() {
+    this.bgBridgeActive = false;
+    if (this.bgStreamAudio) {
+      try {
+        this.bgStreamAudio.pause();
+      } catch {}
+    }
+    if (this.ctx && this.directOutGain) {
+      this.directOutGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+    }
+    this.updateMediaSessionState('paused');
+  }
+
+  setupMediaSession() {
+    if (this._mediaSessionBound || typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return;
+    }
+    this._mediaSessionBound = true;
+    this.updateMediaSessionMetadata();
+    this.updateMediaSessionState(this.isPlaying ? 'playing' : 'paused');
+
+    const safeAction = (action, handler) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        // 일부 브라우저 미지원 액션 무시
+      }
+    };
+
+    safeAction('play', () => {
+      if (!this.isPlaying) {
+        this.toggle();
+      } else {
+        this.ctx?.resume().catch(() => {});
+        this.activateBackgroundAudioBridge();
+      }
+    });
+    safeAction('pause', () => {
+      if (this.isPlaying) {
+        this.toggle();
+      }
+    });
+    safeAction('stop', () => {
+      if (this.isPlaying) {
+        this.toggle();
+      }
+    });
+  }
+
+  updateMediaSessionMetadata() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
+      return;
+    }
+    try {
+      const zone = this.getActiveZoneMeta();
+      const artworkUrl =
+        typeof window !== 'undefined' && window.location?.href
+          ? new URL('assets/og/og-chakyeong.jpg', window.location.href).href
+          : 'assets/og/og-chakyeong.jpg';
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: '청풍명월 차경루',
+        artist: `${zone.label} · ${zone.desc}`,
+        album: '차경(借景) 3D 산사 자연음',
+        artwork: [{ src: artworkUrl, sizes: '1200x630', type: 'image/jpeg' }]
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  updateMediaSessionState(state) {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.playbackState = state;
+    } catch {
+      // ignore
+    }
+  }
+
+  bindAudioLifecycleRecovery() {
+    if (!this.ctx) return;
+
+    this.ctx.addEventListener('statechange', () => {
+      if (!this.isPlaying || !this.ctx) return;
+      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+        this.ctx.resume().catch(() => {});
+      } else if (this.ctx.state === 'running') {
+        this.activateBackgroundAudioBridge();
+      }
+    });
+
+    if (typeof document !== 'undefined' && !this._visibilityHandler) {
+      this._visibilityHandler = () => {
+        if (!this.isPlaying || !this.ctx) return;
+        if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+          this.ctx.resume().catch(() => {});
+        }
+        this.activateBackgroundAudioBridge();
+      };
+      document.addEventListener('visibilitychange', this._visibilityHandler);
+    }
   }
 
   createNoiseBuffer(seconds = 4, type = 'pink') {
@@ -705,6 +877,7 @@ export class SanSaAudioEngine {
         });
       }
       this.updateContinuousVolumes();
+      this.activateBackgroundAudioBridge();
       this.startBellRepeatCycle();
       this.scheduleNextBirdSong(4500);
     } catch {
@@ -724,6 +897,7 @@ export class SanSaAudioEngine {
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this.activateBackgroundAudioBridge();
       this.updateContinuousVolumes();
       if (!this.birdSongTimer) {
         this.scheduleNextBirdSong(3200);
@@ -742,7 +916,8 @@ export class SanSaAudioEngine {
           this.bellLoopAudio.play().catch(() => {});
         }
       }
-      if (this.ctx && this.ctx.state === 'running' && !this.needsGestureUnlock) {
+      const bridgeReady = !this.bgStreamAudio || this.bgBridgeActive;
+      if (this.ctx && this.ctx.state === 'running' && !this.needsGestureUnlock && bridgeReady) {
         removeGestureListeners();
       }
     };
@@ -762,9 +937,11 @@ export class SanSaAudioEngine {
 
     if (this.isPlaying) {
       this.bellOnceAudio?.pause();
+      this.activateBackgroundAudioBridge();
       this.startBellRepeatCycle();
       this.scheduleNextBirdSong(3500);
     } else {
+      this.deactivateBackgroundAudioBridge();
       this.stopBellRepeatCycle();
       this.stopBirdSongCycle();
       this.bellOnceAudio?.pause();
