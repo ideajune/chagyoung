@@ -52,74 +52,75 @@ export class YeonhwajiBuilder {
   }
 
   /**
-   * 외부 이미지 용량 0바이트로 실사급 수면 노멀맵 & 유체 포말 fBm 노이즈 텍스처(256×256 심리스 타일링) 생성
+   * 외부 이미지 용량 0바이트로 실사급 수면 노멀맵 & 유체 포말 fBm 노이즈 텍스처(128×128 초고속 정수 해시 생성)
    */
   initProceduralWaterTextures() {
     if (this.waterNormalTex && this.waterFoamNoiseTex) return;
 
-    const size = 256;
-    const hash2 = (ix, iy, p, seed) => {
+    const size = 128;
+    const hash2 = (ix, iy, p, seedInt) => {
       const x = ((ix % p) + p) % p;
       const y = ((iy % p) + p) % p;
-      const h = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
-      return h - Math.floor(h);
+      let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seedInt, 1274126177);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
     };
-    const smoothNoise = (u, v, period, seed) => {
+    const smoothNoise = (u, v, period, seedInt) => {
       const fx = u * period;
       const fy = v * period;
-      const ix = Math.floor(fx);
-      const iy = Math.floor(fy);
+      const ix = fx | 0;
+      const iy = fy | 0;
       const tx = fx - ix;
       const ty = fy - iy;
       const sx = tx * tx * (3 - 2 * tx);
       const sy = ty * ty * (3 - 2 * ty);
-      const a = hash2(ix, iy, period, seed);
-      const b = hash2(ix + 1, iy, period, seed);
-      const c = hash2(ix, iy + 1, period, seed);
-      const d = hash2(ix + 1, iy + 1, period, seed);
-      return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+      const a = hash2(ix, iy, period, seedInt);
+      const b = hash2(ix + 1, iy, period, seedInt);
+      const c = hash2(ix, iy + 1, period, seedInt);
+      const d = hash2(ix + 1, iy + 1, period, seedInt);
+      const top = a + (b - a) * sx;
+      return top + (c + (d - c) * sx - top) * sy;
     };
-    const fbm = (u, v, baseP, octaves, seed) => {
+    const fbm = (u, v, baseP, octaves, seedInt) => {
       let val = 0;
       let amp = 0.5;
       let p = baseP;
       let norm = 0;
       for (let o = 0; o < octaves; o++) {
-        val += smoothNoise(u, v, p, seed + o * 17.3) * amp;
+        val += smoothNoise(u, v, p, seedInt + o * 173) * amp;
         norm += amp;
         amp *= 0.5;
-        p *= 2;
+        p <<= 1;
       }
       return val / norm;
     };
 
     const heightField = new Float32Array(size * size);
     const foamData = new Uint8Array(size * size * 4);
+    const invSize = 1 / size;
 
     for (let y = 0; y < size; y++) {
-      const v = y / size;
+      const v = y * invSize;
       for (let x = 0; x < size; x++) {
-        const u = x / size;
+        const u = x * invSize;
         const idx = y * size + x;
 
-        // 1. 수면 잔물결 높이장 (다중 옥타브 심리스 fBm)
-        heightField[idx] = fbm(u, v, 6, 4, 1.7);
+        heightField[idx] = fbm(u, v, 6, 4, 17);
 
-        // 2. 폭포·포말 유체 노이즈 (R: 부드러운 난류, G: 미세 거품 레이스, B: 수직 비단 물줄기 스트림)
-        const turb = fbm(u, v, 5, 4, 11.3);
-        const fine = fbm(u, v, 14, 3, 29.1);
-        const streak = fbm(u * 2.0, v * 0.5, 8, 4, 47.9);
+        const turb = fbm(u, v, 5, 4, 113);
+        const fine = fbm(u, v, 14, 3, 291);
+        const streak = fbm(u * 2.0, v * 0.5, 8, 4, 479);
         const p4 = idx * 4;
-        foamData[p4] = Math.min(255, Math.max(0, Math.floor(turb * 255)));
-        foamData[p4 + 1] = Math.min(255, Math.max(0, Math.floor(fine * 255)));
-        foamData[p4 + 2] = Math.min(255, Math.max(0, Math.floor(streak * 255)));
+        foamData[p4] = Math.min(255, Math.max(0, (turb * 255) | 0));
+        foamData[p4 + 1] = Math.min(255, Math.max(0, (fine * 255) | 0));
+        foamData[p4 + 2] = Math.min(255, Math.max(0, (streak * 255) | 0));
         foamData[p4 + 3] = 255;
       }
     }
 
     // 높이장에서 Sobel 중앙차분으로 탄젠트 공간 노멀맵 추출
     const normalData = new Uint8Array(size * size * 4);
-    const strength = 4.2;
+    const strength = 3.6;
     for (let y = 0; y < size; y++) {
       const ym = (y - 1 + size) % size;
       const yp = (y + 1) % size;

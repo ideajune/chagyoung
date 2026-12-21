@@ -28,10 +28,15 @@ export class YeonhwajiWaterfallBuilder {
     this.drops = [];
   }
 
-  // 결정론적 의사난수 / 심리스 fBm 유틸리티
+  // 초고속 정수 비트 해시(Math.sin 제거) / 심리스 fBm 유틸리티
   hash3(x, y, z, seed = 1) {
-    const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + seed * 19.19) * 43758.5453123;
-    return h - Math.floor(h);
+    let h =
+      Math.imul(x | 0, 374761393) ^
+      Math.imul(y | 0, 668265263) ^
+      Math.imul(z | 0, 2147483647) ^
+      Math.imul((seed * 100) | 0, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
   valueNoise3(x, y, z, seed = 1) {
@@ -79,73 +84,74 @@ export class YeonhwajiWaterfallBuilder {
   }
 
   /**
-   * 512×512 심리스 한국 자연 화강암 알베도 + 균열 범프/노멀맵 절차적 생성
+   * 256×256 심리스 한국 자연 화강암 알베도 + 균열 범프/노멀맵 초고속 생성 (정수 비트 해시)
    */
   initGraniteTextures() {
     if (this.graniteAlbedoTex && this.graniteNormalTex) return;
 
-    const size = 512;
-    const hash2 = (ix, iy, p, seed) => {
+    const size = 256;
+    const hash2 = (ix, iy, p, seedInt) => {
       const x = ((ix % p) + p) % p;
       const y = ((iy % p) + p) % p;
-      const h = Math.sin(x * 127.1 + y * 311.7 + seed * 53.3) * 43758.5453123;
-      return h - Math.floor(h);
+      let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seedInt, 1274126177);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
     };
-    const sNoise = (u, v, p, seed) => {
+    const sNoise = (u, v, p, seedInt) => {
       const fx = u * p;
       const fy = v * p;
-      const ix = Math.floor(fx);
-      const iy = Math.floor(fy);
+      const ix = fx | 0;
+      const iy = fy | 0;
       const tx = fx - ix;
       const ty = fy - iy;
       const sx = tx * tx * (3 - 2 * tx);
       const sy = ty * ty * (3 - 2 * ty);
-      const a = hash2(ix, iy, p, seed);
-      const b = hash2(ix + 1, iy, p, seed);
-      const c = hash2(ix, iy + 1, p, seed);
-      const d = hash2(ix + 1, iy + 1, p, seed);
-      return a + (b - a) * sx + (c + (d - c) * sx - (a + (b - a) * sx)) * sy;
+      const a = hash2(ix, iy, p, seedInt);
+      const b = hash2(ix + 1, iy, p, seedInt);
+      const c = hash2(ix, iy + 1, p, seedInt);
+      const d = hash2(ix + 1, iy + 1, p, seedInt);
+      const top = a + (b - a) * sx;
+      return top + (c + (d - c) * sx - top) * sy;
     };
-    const fbm2 = (u, v, baseP, oct, seed) => {
+    const fbm2 = (u, v, baseP, oct, seedInt) => {
       let val = 0;
       let amp = 0.5;
       let p = baseP;
       let norm = 0;
       for (let o = 0; o < oct; o++) {
-        val += sNoise(u, v, p, seed + o * 19.7) * amp;
+        val += sNoise(u, v, p, seedInt + o * 197) * amp;
         norm += amp;
         amp *= 0.5;
-        p *= 2;
+        p <<= 1;
       }
       return val / norm;
     };
 
     const height = new Float32Array(size * size);
     const albedo = new Uint8Array(size * size * 4);
+    const invSize = 1 / size;
 
     for (let y = 0; y < size; y++) {
-      const v = y / size;
+      const v = y * invSize;
       for (let x = 0; x < size; x++) {
-        const u = x / size;
+        const u = x * invSize;
         const idx = y * size + x;
 
         // 화강암 기본 광물 얼룩 + 수평 절리(층리) + 미세 균열(ridged noise)
-        const macro = fbm2(u, v, 5, 4, 3.1);
-        const strata = fbm2(u * 0.5, v * 2.4, 6, 3, 17.4);
-        const crackRaw = Math.abs(fbm2(u + macro * 0.12, v + strata * 0.10, 10, 3, 41.2) - 0.5) * 2.0;
-        const crack = Math.pow(Math.min(1, crackRaw * 2.8), 0.55); // 0에 가까울수록 깊은 암반 균열
-        const grain = sNoise(u, v, 96, 83.5);
-        const speckle = hash2(x, y, size, 121.3);
+        const macro = fbm2(u, v, 5, 4, 31);
+        const strata = fbm2(u * 0.5, v * 2.4, 6, 3, 174);
+        const crackRaw = Math.abs(fbm2(u + macro * 0.12, v + strata * 0.10, 10, 3, 412) - 0.5) * 2.0;
+        const crack = Math.pow(Math.min(1, crackRaw * 2.8), 0.55);
+        const grain = sNoise(u, v, 64, 835);
+        const speckle = hash2(x, y, size, 1213);
 
         const h = macro * 0.45 + strata * 0.25 + crack * 0.22 + grain * 0.08;
         height[idx] = h;
 
-        // 따뜻한 회갈빛 한국 자연 화강암 팔레트 (균열은 어둡고 능선은 밝은 풍화 회백)
         let r = 112 + macro * 54 + strata * 18 + (grain - 0.5) * 28;
         let g = 106 + macro * 50 + strata * 16 + (grain - 0.5) * 26;
         let b = 95 + macro * 44 + strata * 14 + (grain - 0.5) * 24;
 
-        // 석영 밝은 입자 & 흑운모 어두운 점
         if (speckle > 0.90) {
           r += 24;
           g += 22;
@@ -156,14 +162,12 @@ export class YeonhwajiWaterfallBuilder {
           b -= 24;
         }
 
-        // 균열 틈새 어둡게 파임
         const creviceDark = 0.52 + 0.48 * crack;
         r *= creviceDark;
         g *= creviceDark;
         b *= creviceDark;
 
-        // 미세 지의류(회록색 풍화 반점)
-        const lichen = fbm2(u, v, 14, 2, 67.8);
+        const lichen = fbm2(u, v, 14, 2, 678);
         if (lichen > 0.68) {
           const lt = (lichen - 0.68) * 1.4;
           r = r * (1 - lt * 0.35) + 128 * lt * 0.35;
@@ -172,16 +176,16 @@ export class YeonhwajiWaterfallBuilder {
         }
 
         const p4 = idx * 4;
-        albedo[p4] = Math.min(255, Math.max(0, Math.floor(r)));
-        albedo[p4 + 1] = Math.min(255, Math.max(0, Math.floor(g)));
-        albedo[p4 + 2] = Math.min(255, Math.max(0, Math.floor(b)));
+        albedo[p4] = Math.min(255, Math.max(0, r | 0));
+        albedo[p4 + 1] = Math.min(255, Math.max(0, g | 0));
+        albedo[p4 + 2] = Math.min(255, Math.max(0, b | 0));
         albedo[p4 + 3] = 255;
       }
     }
 
     // Sobel 노멀맵 추출 (깊고 날카로운 바위 표면 질감)
     const normalData = new Uint8Array(size * size * 4);
-    const strength = 5.4;
+    const strength = 4.2;
     for (let y = 0; y < size; y++) {
       const ym = (y - 1 + size) % size;
       const yp = (y + 1) % size;
