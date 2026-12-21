@@ -6,6 +6,7 @@
 
 import { YEONHWAJI_CONFIG, getCheongpungBridgeY } from '../config/worldConfig.js';
 import { TextureFactory } from './TextureFactory.js';
+import { YeonhwajiWaterfallBuilder } from './YeonhwajiWaterfallBuilder.js';
 
 import { SANSA_CORE as C_ENGINE } from '../engine/CoreRuntime.js';
 
@@ -21,6 +22,7 @@ export class YeonhwajiBuilder {
     this.waterTimeUniform = { value: 0 };
     this.waterNormalTex = null;
     this.waterFoamNoiseTex = null;
+    this.waterfallBuilder = null;
   }
 
   build(parent) {
@@ -28,6 +30,15 @@ export class YeonhwajiBuilder {
     group.name = 'EastYeonhwaji';
 
     this.initProceduralWaterTextures();
+    this.waterfallBuilder = new YeonhwajiWaterfallBuilder(
+      this.materials,
+      this.waterTimeUniform,
+      this.waterNormalTex,
+      this.waterFoamNoiseTex,
+      this.isMobile
+    );
+    this.waterfallBuilder.initMaterials();
+
     this.buildPondBasinAndWater(group);
     this.buildCliffWaterfall(group);
     this.buildShoreReedsInstanced(group);
@@ -434,32 +445,39 @@ export class YeonhwajiBuilder {
     pebbleInst.receiveShadow = true;
     group.add(pebbleInst);
 
-    // 3. 연못 둘레 자연 화강암 호안석 및 이끼 바위 (청풍교 접속부 개방, 충돌 타원 내측 정렬)
-    const rockCount = this.isMobile ? 28 : 38;
+    // 3. 연못 둘레 각진 자연 화강암 호안석 (폭포 바위와 동일한 트라이플래너 화강암·상면 부분 이끼 재질로 일체화)
+    const rockCount = this.isMobile ? 26 : 34;
+    const shoreRockGeos = [
+      this.waterfallBuilder.createFracturedBoulderGeo(801, 2, 0.0),
+      this.waterfallBuilder.createFracturedBoulderGeo(802, 2, 0.0),
+      this.waterfallBuilder.createFracturedBoulderGeo(803, 2, 0.0),
+      this.waterfallBuilder.createFracturedBoulderGeo(804, 2, 0.0)
+    ];
     for (let i = 0; i < rockCount; i++) {
       const ang = (i / rockCount) * Math.PI * 2;
-      const jitter = Math.sin(i * 2.7) * 0.08;
-      const px = cx + Math.cos(ang) * (rx + 0.04 + jitter);
-      const pz = cz + Math.sin(ang) * (rz + 0.02 + jitter);
+      const jitter = Math.sin(i * 2.7) * 0.10;
+      const px = cx + Math.cos(ang) * (rx + 0.08 + jitter);
+      const pz = cz + Math.sin(ang) * (rz + 0.06 + jitter);
       if (Math.abs(pz - YEONHWAJI_CONFIG.bridge.centerZ) < 1.95) continue;
-      // 북동쪽 암벽 소폭포 낙수 소(沼) 앞쪽 호안석은 개방해 포말과 파문이 시원하게 보이도록 처리
-      if (Math.hypot(px - 31.3, pz - 2.5) < 2.65) continue;
+      // 북동쪽 자연 바위 계곡 폭포 합류 구간은 폭포 자체 바위 군락과 자연스럽게 이어지도록 개방
+      if (Math.hypot(px - 31.4, pz - 2.6) < 3.45) continue;
 
-      const sx = 0.56 + (i % 3) * 0.16;
-      const sy = 0.34 + (i % 4) * 0.09;
-      const sz = 0.54 + ((i + 1) % 3) * 0.15;
-      m.createMesh(
-        new C_ENGINE.SphereGeometry(1, 12, 9),
-        i % 3 === 0 ? m.matMoss : i % 2 === 0 ? m.matRock : m.matStone,
-        group,
-        {
-          pos: [px, -0.84, pz],
-          scale: [sx, sy, sz],
-          rot: [0, ang + 0.4, 0],
-          tone: 0.88 + (i % 4) * 0.035,
-          castShadow: !this.isMobile
-        }
-      );
+      const sx = 0.62 + (i % 3) * 0.19;
+      const sy = 0.36 + (i % 4) * 0.11;
+      const sz = 0.58 + ((i + 1) % 3) * 0.18;
+      const mat =
+        i % 3 === 0
+          ? this.waterfallBuilder.mossyGraniteMat
+          : i % 2 === 0
+            ? this.waterfallBuilder.cliffGraniteMat
+            : this.waterfallBuilder.wetGraniteMat;
+      const mesh = new C_ENGINE.Mesh(shoreRockGeos[i % shoreRockGeos.length], mat);
+      mesh.position.set(px, -0.82, pz);
+      mesh.scale.set(sx, sy, sz);
+      mesh.rotation.set(0, ang + (i % 5) * 0.45, 0);
+      mesh.castShadow = !this.isMobile;
+      mesh.receiveShadow = true;
+      group.add(mesh);
     }
 
     // 4. 실사급 듀얼 스크롤 노멀맵 · 물리 프레넬(Schlick) 반사 · 햇살 반짝임 수면 셰이더 (단일 Draw Call)
@@ -584,588 +602,11 @@ export class YeonhwajiBuilder {
     });
   }
 
-  /**
-   * 1안: 4단 계단식 바위 계곡 와폭(臥瀑 · 자연 계류형) 빌더
-   * - 연화지 북동쪽 언덕 경사면을 따라 너른 화강암 판석 단차와 이끼 바위 계곡이 4단으로 이어지며,
-   *   각 단의 맑은 소(沼)를 채운 계곡물이 바위 턱을 넘어 하얀 포말과 함께 연못으로 흘러듭니다.
-   */
-  createFlatSlabRockGeo(seed = 1) {
-    // 윗면이 완만하고 가장자리가 자연스럽게 울퉁불퉁한 한국 화강암 판석(와폭 암반)
-    const geo = new C_ENGINE.BoxGeometry(1, 1, 1, 10, 4, 10);
-    const pos = geo.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      let vx = pos.getX(i);
-      let vy = pos.getY(i);
-      let vz = pos.getZ(i);
-
-      // 모서리를 둥글게 다듬어 자연석 실루엣 형성
-      const rXZ = Math.hypot(vx * 2, vz * 2);
-      const roundScale = rXZ > 0.9 ? 1.0 - (rXZ - 0.9) * 0.24 : 1.0;
-      vx *= roundScale;
-      vz *= roundScale;
-
-      const edgeNoise =
-        Math.sin(vx * 7.5 + seed * 1.7) * 0.055 +
-        Math.cos(vz * 6.8 - seed * 2.1) * 0.055;
-      const topRipple =
-        Math.sin(vx * 5.2 + vz * 4.8 + seed) * 0.025;
-
-      // 상단 모서리 살짝 둥글리고 윗면은 평탄하게 유지
-      const yBevel = vy > 0.2 ? -Math.max(0, rXZ - 0.72) * 0.14 : 0;
-      pos.setXYZ(
-        i,
-        vx * (1.0 + edgeNoise),
-        vy + topRipple + yBevel,
-        vz * (1.0 + edgeNoise)
-      );
-    }
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  createJitteredRockGeo(radius = 1, detail = 2, seed = 1) {
-    const geo = new C_ENGINE.IcosahedronGeometry(radius, detail);
-    const pos = geo.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-      const n =
-        Math.sin(vx * 3.1 + seed * 1.9) * 0.09 +
-        Math.cos(vy * 3.7 - seed * 2.3) * 0.08 +
-        Math.sin(vz * 2.9 + vy * 2.4 + seed) * 0.08;
-      const scale = 1.0 + n;
-      const flatY = vy < -0.3 ? vy * 0.78 : vy;
-      pos.setXYZ(i, vx * scale, flatY * scale, vz * scale);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  createWaterfallRibbonGeo(points, widthTop, widthBot, segU = 10, segV = 22) {
-    const curve = new C_ENGINE.CatmullRomCurve3(points);
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let iv = 0; iv <= segV; iv++) {
-      const v = iv / segV;
-      const pt = curve.getPoint(v);
-      const w = widthTop + (widthBot - widthTop) * v;
-      for (let iu = 0; iu <= segU; iu++) {
-        const u = iu / segU;
-        const offsetX = (u - 0.5) * w;
-        const bowZ = Math.sin(u * Math.PI) * 0.055 * (0.4 + 0.6 * v);
-        positions.push(pt.x + offsetX, pt.y, pt.z + bowZ);
-        uvs.push(u, v);
-      }
-    }
-
-    const rowStride = segU + 1;
-    for (let iv = 0; iv < segV; iv++) {
-      for (let iu = 0; iu < segU; iu++) {
-        const a = iv * rowStride + iu;
-        const b = a + 1;
-        const c = a + rowStride;
-        const d = c + 1;
-        indices.push(a, c, b, b, c, d);
-      }
-    }
-
-    const geo = new C_ENGINE.BufferGeometry();
-    geo.setAttribute('position', new C_ENGINE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new C_ENGINE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  createWaterfallMaterial(speedMul = 1.0, phaseOffset = 0.0) {
-    // 2단계 유체 이류(Fluid Advection) 기반 실사 폭포 셰이더 — 인위적 줄무늬 없이 비단결 물줄기와 미세 포말 구현
-    return new C_ENGINE.ShaderMaterial({
-      uniforms: {
-        uTime: this.waterTimeUniform,
-        uSpeed: { value: speedMul },
-        uPhase: { value: phaseOffset },
-        uNoiseMap: { value: this.waterFoamNoiseTex }
-      },
-      vertexShader: `
-        uniform float uTime;
-        uniform float uSpeed;
-        uniform float uPhase;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          vec3 p = position;
-          float wave = sin(uv.y * 12.0 - uTime * 4.4 * uSpeed + uv.x * 5.0 + uPhase) * 0.015;
-          p.z += wave * sin(uv.x * 3.14159) * smoothstep(0.0, 0.25, uv.y);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uSpeed;
-        uniform float uPhase;
-        uniform sampler2D uNoiseMap;
-        varying vec2 vUv;
-        void main() {
-          float t = uTime * uSpeed + uPhase;
-
-          // 1단계: 부드러운 하향 난류 샘플링
-          vec2 uv1 = vec2(vUv.x * 1.45, vUv.y * 1.15 - t * 0.88);
-          vec3 n1 = texture2D(uNoiseMap, uv1).rgb;
-
-          // 2단계: 1단계 난류로 UV를 왜곡(Advection)시켜 자연스러운 비단 물줄기·미세 포말 생성
-          vec2 advect = (n1.rg - 0.5) * 0.24;
-          vec2 uv2 = vec2(vUv.x * 2.6, vUv.y * 1.95 - t * 1.42) + advect;
-          vec3 n2 = texture2D(uNoiseMap, uv2).rgb;
-
-          // 세밀한 물방울·포말 레이스
-          vec2 uv3 = vec2(vUv.x * 4.2, vUv.y * 3.1 - t * 2.05) - advect * 0.6;
-          float fineMist = texture2D(uNoiseMap, uv3).g;
-
-          // 투명한 유리빛 물막(core) + 흰 포말 가닥(filaments) 조합
-          float filament = smoothstep(0.32, 0.78, n1.b * 0.55 + n2.b * 0.45);
-          float froth = smoothstep(0.42, 0.82, n2.g * 0.6 + fineMist * 0.4);
-          float lipAeration = smoothstep(0.22, 0.0, vUv.y) * (0.32 + 0.35 * n2.g);
-          float plungeAeration = smoothstep(0.62, 1.0, vUv.y) * (0.58 + 0.35 * fineMist);
-
-          float foam = clamp(filament * 0.58 + froth * 0.42 + lipAeration + plungeAeration, 0.0, 1.0);
-
-          vec3 glassWater = vec3(0.24, 0.48, 0.49);
-          vec3 aeratedWater = vec3(0.76, 0.89, 0.90);
-          vec3 pureFoam = vec3(0.97, 0.99, 1.0);
-
-          vec3 col = mix(glassWater, aeratedWater, smoothstep(0.15, 0.58, foam));
-          col = mix(col, pureFoam, smoothstep(0.54, 0.92, foam));
-
-          // 가장자리를 노이즈로 유기적으로 녹여 칼같이 잘린 면 느낌 제거
-          float edgeNoise = (n1.r - 0.5) * 0.18;
-          float edgeL = smoothstep(0.02 + edgeNoise, 0.24 + edgeNoise, vUv.x);
-          float edgeR = smoothstep(0.98 + edgeNoise, 0.76 + edgeNoise, vUv.x);
-          float topSoft = smoothstep(0.0, 0.07, vUv.y);
-          float alpha = edgeL * edgeR * topSoft * mix(0.24, 0.90, foam);
-
-          if (alpha < 0.02) discard;
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false,
-      side: C_ENGINE.DoubleSide
-    });
-  }
-
-  createCascadePoolMaterial(phaseOffset = 0.0) {
-    // 각 판석 위 맑은 계곡 소(沼) — 노멀맵 반사 + 유체 포말 흐름 통합
-    return new C_ENGINE.ShaderMaterial({
-      uniforms: {
-        uTime: this.waterTimeUniform,
-        uPhase: { value: phaseOffset },
-        uNormalMap: { value: this.waterNormalTex },
-        uNoiseMap: { value: this.waterFoamNoiseTex }
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        void main() {
-          vUv = uv;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uPhase;
-        uniform sampler2D uNormalMap;
-        uniform sampler2D uNoiseMap;
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        void main() {
-          float t = uTime + uPhase;
-          vec2 uvA = vec2(vUv.x * 2.2, vUv.y * 1.8 - t * 0.28);
-          vec2 uvB = vec2(vUv.x * 3.6 + t * 0.06, vUv.y * 2.8 - t * 0.42);
-          vec3 nA = texture2D(uNormalMap, uvA).xyz * 2.0 - 1.0;
-          vec3 nB = texture2D(uNormalMap, uvB).xyz * 2.0 - 1.0;
-          vec3 wn = normalize(vec3((nA.x + nB.x) * 0.45, 1.0, (nA.y + nB.y) * 0.45));
-
-          vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(wn, viewDir), 0.0, 1.0), 3.6);
-          vec3 sunDir = normalize(vec3(0.42, 0.76, 0.48));
-          float spec = pow(max(dot(wn, normalize(sunDir + viewDir)), 0.0), 96.0);
-
-          float fNoise = texture2D(uNoiseMap, uvB + wn.xz * 0.12).g;
-          float entryFoam = smoothstep(0.32, 0.0, vUv.y) * smoothstep(0.32, 0.78, fNoise);
-          float lipFoam = smoothstep(0.76, 1.0, vUv.y) * smoothstep(0.38, 0.80, fNoise);
-
-          vec3 poolDeep = vec3(0.06, 0.22, 0.21);
-          vec3 skyRefl = vec3(0.42, 0.58, 0.68);
-          vec3 col = mix(poolDeep, skyRefl, clamp(fresnel * 0.72, 0.0, 0.72));
-          col = mix(col, vec3(0.95, 0.99, 1.0), clamp(entryFoam * 0.82 + lipFoam * 0.58, 0.0, 0.88));
-          col += vec3(1.0, 0.97, 0.88) * spec * 0.95;
-
-          float edge = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x)
-                     * smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
-          float alpha = clamp(0.46 + fresnel * 0.40 + entryFoam * 0.35 + spec * 0.3, 0.38, 0.92) * edge;
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false
-    });
-  }
-
-  createPlungeFoamMaterial(phaseOffset = 0.0) {
-    // 낙수 지점 방사형 유체 포말 레이스 (거품이 바깥으로 퍼지며 유기적으로 소멸)
-    return new C_ENGINE.ShaderMaterial({
-      uniforms: {
-        uTime: this.waterTimeUniform,
-        uPhase: { value: phaseOffset },
-        uNoiseMap: { value: this.waterFoamNoiseTex }
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uPhase;
-        uniform sampler2D uNoiseMap;
-        varying vec2 vUv;
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float r = length(p);
-          if (r > 1.0) discard;
-          float ang = atan(p.y, p.x) / 6.283185 + 0.5;
-          float t = uTime + uPhase;
-
-          vec2 polarUv = vec2(ang * 3.0, r * 1.4 - t * 0.55);
-          float n1 = texture2D(uNoiseMap, polarUv).g;
-          float n2 = texture2D(uNoiseMap, vUv * 2.8 - vec2(0.0, t * 0.35)).r;
-          float lace = smoothstep(0.35, 0.82, n1 * 0.62 + n2 * 0.38);
-
-          float core = smoothstep(0.58, 0.06, r);
-          float outerFade = smoothstep(1.0, 0.25, r);
-          float alpha = clamp(core * 0.68 + lace * outerFade * 0.72, 0.0, 0.88) * smoothstep(1.0, 0.76, r);
-          vec3 col = mix(vec3(0.76, 0.91, 0.92), vec3(0.98, 1.0, 1.0), clamp(core * 0.65 + lace * 0.45, 0.0, 1.0));
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false
-    });
-  }
-
   buildCliffWaterfall(group) {
-    const m = this.materials;
-    const { cx, cz, waterY } = YEONHWAJI_CONFIG;
-
-    // 연화지 북동쪽 상부 언덕에 배치하고 연못 중심(청풍교 방향)으로 완만히 흘러내리도록 정렬
-    const wfX = 31.8;
-    const wfBaseY = -0.82;
-    const wfZ = 3.85;
-    const facingYaw = Math.atan2(cx - wfX, cz - wfZ);
-
-    const wfGroup = new C_ENGINE.Group();
-    wfGroup.name = 'YeonhwajiRockyCascade';
-    wfGroup.position.set(wfX, wfBaseY, wfZ);
-    wfGroup.rotation.y = facingYaw;
-
-    const localWaterY = waterY - wfBaseY; // -0.10
-
-    // 1. 4단 너른 화강암 판석 계곡 단차 (와폭 핵심 — 둥근 덩어리가 아닌 평평하고 넓은 자연 판석 층리)
-    const terraceSlabs = [
-      // 4단 (최상부 계곡 원천 반석)
-      { pos: [0.0, 2.02, -5.0], scale: [3.6, 0.72, 2.2], rot: [0.04, 0.06, 0.0], mat: m.matRock, seed: 101 },
-      // 3단 (상부 와폭 평반석)
-      { pos: [0.05, 1.38, -3.35], scale: [4.2, 0.76, 2.25], rot: [0.03, -0.05, 0.0], mat: m.matStone, seed: 102 },
-      // 2단 (중부 와폭 넓은 평반석)
-      { pos: [-0.05, 0.76, -1.65], scale: [4.8, 0.74, 2.25], rot: [0.02, 0.04, 0.0], mat: m.matRock, seed: 103 },
-      // 1단 (연못 직전 하부 판석 턱 — 좌·우 2갈래로 연못에 쏟아지는 넓은 턱)
-      { pos: [0.0, 0.16, -0.05], scale: [5.2, 0.62, 1.85], rot: [0.02, -0.03, 0.0], mat: m.matStone, seed: 104 }
-    ];
-    for (const sl of terraceSlabs) {
-      m.createMesh(this.createFlatSlabRockGeo(sl.seed), sl.mat, wfGroup, {
-        pos: sl.pos,
-        scale: sl.scale,
-        rot: sl.rot,
-        tone: 0.90 + (sl.seed % 3) * 0.035,
-        castShadow: !this.isMobile
-      });
-    }
-
-    // 2. 좌·우 계곡 제방을 감싸는 이끼 화강암 자연석 (가운데 물길은 오목하게 열어두고 양옆으로 자연스럽게 감쌈)
-    const bankBoulders = [
-      // 좌측 계곡 둑 (위 → 아래로 완만히 낮아지는 이끼 바위들)
-      { pos: [-2.45, 2.38, -5.1], scale: [1.55, 0.95, 1.40], rot: [0.0, 0.5, 0.05], mat: m.matMoss, seed: 201 },
-      { pos: [-2.65, 1.88, -3.5], scale: [1.65, 1.05, 1.45], rot: [0.04, 0.9, -0.04], mat: m.matRock, seed: 202 },
-      { pos: [-2.85, 1.32, -1.9], scale: [1.60, 0.98, 1.42], rot: [-0.03, 0.4, 0.06], mat: m.matMoss, seed: 203 },
-      { pos: [-3.05, 0.78, -0.4], scale: [1.52, 0.84, 1.30], rot: [0.0, 1.1, 0.0], mat: m.matRock, seed: 204 },
-      { pos: [-2.95, 0.26, 0.85], scale: [1.22, 0.58, 1.08], rot: [0.0, 0.6, 0.0], mat: m.matMoss, seed: 205 },
-
-      // 우측 계곡 둑 (위 → 아래로 완만히 낮아지는 이끼 바위들)
-      { pos: [2.50, 2.42, -5.0], scale: [1.62, 1.00, 1.42], rot: [0.02, -0.6, -0.05], mat: m.matRock, seed: 211 },
-      { pos: [2.72, 1.90, -3.35], scale: [1.68, 1.02, 1.48], rot: [-0.04, -0.8, 0.04], mat: m.matMoss, seed: 212 },
-      { pos: [2.95, 1.34, -1.65], scale: [1.62, 0.95, 1.38], rot: [0.03, -0.4, -0.05], mat: m.matRock, seed: 213 },
-      { pos: [3.12, 0.82, -0.15], scale: [1.55, 0.85, 1.32], rot: [0.0, -1.0, 0.0], mat: m.matMoss, seed: 214 },
-      { pos: [2.95, 0.28, 0.95], scale: [1.28, 0.60, 1.10], rot: [0.0, -0.5, 0.0], mat: m.matMoss, seed: 215 }
-    ];
-    for (const rk of bankBoulders) {
-      m.createMesh(this.createJitteredRockGeo(1, 2, rk.seed), rk.mat, wfGroup, {
-        pos: rk.pos,
-        scale: rk.scale,
-        rot: rk.rot,
-        tone: 0.91 + (rk.seed % 4) * 0.025,
-        castShadow: !this.isMobile
-      });
-    }
-
-    // 2-1. 판석에 깊게 묻혀 물줄기를 비대칭으로 자연스럽게 가르는 낮은 화강암 여울 돌턱 (일렬·들뜸 없이 판석과 일체화)
-    const embeddedRiverStones = [
-      { pos: [0.95, 1.64, -2.85], scale: [0.95, 0.34, 0.72], rot: [0.02, -0.25, 0.0], mat: m.matRock, seed: 231 },
-      { pos: [-1.15, 1.02, -1.12], scale: [1.05, 0.32, 0.76], rot: [0.02, 0.32, 0.0], mat: m.matStone, seed: 232 },
-      { pos: [0.85, 0.36, 0.28], scale: [0.98, 0.30, 0.74], rot: [0.01, -0.18, 0.0], mat: m.matRock, seed: 233 }
-    ];
-    for (const rs of embeddedRiverStones) {
-      m.createMesh(this.createFlatSlabRockGeo(rs.seed), rs.mat, wfGroup, {
-        pos: rs.pos,
-        scale: rs.scale,
-        rot: rs.rot,
-        tone: 0.84 + (rs.seed % 3) * 0.03,
-        castShadow: false
-      });
-    }
-
-    // 3. 계곡 바위 틈 고사리·수초·가을 단풍 관목
-    const fernMat = new C_ENGINE.MeshStandardMaterial({
-      color: 0x3f6936,
-      roughness: 0.86,
-      metalness: 0.02
-    });
-    const autumnShrubMat = new C_ENGINE.MeshStandardMaterial({
-      color: 0xc24d2c,
-      roughness: 0.84,
-      metalness: 0.02
-    });
-    const plantSpots = [
-      { pos: [-2.3, 2.75, -4.6], s: 0.65, autumn: true },
-      { pos: [2.45, 2.78, -4.4], s: 0.68, autumn: true },
-      { pos: [-2.55, 1.65, -1.6], s: 0.58, autumn: true },
-      { pos: [2.65, 1.68, -1.4], s: 0.55, autumn: false },
-      { pos: [-2.65, 0.82, 0.45], s: 0.52, autumn: false },
-      { pos: [2.72, 0.85, 0.55], s: 0.54, autumn: false }
-    ];
-    for (const ps of plantSpots) {
-      const mat = ps.autumn ? autumnShrubMat : fernMat;
-      for (let k = 0; k < 5; k++) {
-        const ang = (k / 5) * Math.PI * 2 + ps.pos[0];
-        const blade = new C_ENGINE.Mesh(new C_ENGINE.ConeGeometry(0.11 * ps.s, 0.66 * ps.s, 4), mat);
-        blade.position.set(
-          ps.pos[0] + Math.cos(ang) * 0.14 * ps.s,
-          ps.pos[1] + 0.12 * ps.s,
-          ps.pos[2] + Math.sin(ang) * 0.14 * ps.s
-        );
-        blade.rotation.set(Math.sin(ang) * 0.68, ang, Math.cos(ang) * 0.68);
-        wfGroup.add(blade);
-      }
-    }
-
-    // 4. 각 단차 위에 고였다가 흘러넘치는 맑은 옥빛 계곡 소(沼) 수면 (3단)
-    const terracePools = [
-      { pos: [0.0, 2.40, -4.85], w: 2.55, d: 1.55, phase: 0.2 },
-      { pos: [0.04, 1.79, -3.28], w: 3.15, d: 1.75, phase: 1.4 },
-      { pos: [-0.04, 1.15, -1.58], w: 3.65, d: 1.78, phase: 2.6 },
-      { pos: [0.0, 0.50, -0.02], w: 3.95, d: 1.48, phase: 3.8 }
-    ];
-    for (const tp of terracePools) {
-      const poolGeo = new C_ENGINE.PlaneGeometry(tp.w, tp.d, 1, 1);
-      poolGeo.rotateX(-Math.PI / 2);
-      const poolMesh = new C_ENGINE.Mesh(poolGeo, this.createCascadePoolMaterial(tp.phase));
-      poolMesh.position.set(tp.pos[0], tp.pos[1], tp.pos[2]);
-      poolMesh.renderOrder = 3;
-      poolMesh.userData.dynamic = true;
-      wfGroup.add(poolMesh);
-    }
-
-    // 5. 단차 턱을 넘어 비대칭으로 자연스럽게 굽이쳐 흐르는 실시간 와폭 물줄기
-    const cascadeFalls = [
-      // 4단 → 3단 (상부 계곡 원천에서 넓게 쏟아짐)
-      {
-        pts: [
-          new C_ENGINE.Vector3(-0.10, 2.40, -4.14),
-          new C_ENGINE.Vector3(-0.14, 2.11, -3.87),
-          new C_ENGINE.Vector3(-0.18, 1.78, -3.70)
-        ],
-        wTop: 1.55, wBot: 1.85, speed: 0.96, phase: 0.3
-      },
-      // 3단 → 2단 (우측 여울 돌턱을 피해 좌·중앙으로 넓게 + 우측 보조 줄기)
-      {
-        pts: [
-          new C_ENGINE.Vector3(-0.48, 1.79, -2.46),
-          new C_ENGINE.Vector3(-0.52, 1.48, -2.16),
-          new C_ENGINE.Vector3(-0.56, 1.14, -1.98)
-        ],
-        wTop: 1.68, wBot: 1.98, speed: 1.02, phase: 1.6
-      },
-      {
-        pts: [
-          new C_ENGINE.Vector3(1.52, 1.79, -2.44),
-          new C_ENGINE.Vector3(1.54, 1.48, -2.14),
-          new C_ENGINE.Vector3(1.56, 1.14, -1.96)
-        ],
-        wTop: 0.62, wBot: 0.82, speed: 1.08, phase: 2.5
-      },
-      // 2단 → 1단 (좌측 여울 돌턱을 피해 중앙·우측으로 넓게 + 좌측 보조 줄기)
-      {
-        pts: [
-          new C_ENGINE.Vector3(0.45, 1.15, -0.76),
-          new C_ENGINE.Vector3(0.48, 0.84, -0.44),
-          new C_ENGINE.Vector3(0.52, 0.49, -0.26)
-        ],
-        wTop: 1.88, wBot: 2.22, speed: 1.06, phase: 3.1
-      },
-      {
-        pts: [
-          new C_ENGINE.Vector3(-1.72, 1.15, -0.78),
-          new C_ENGINE.Vector3(-1.74, 0.84, -0.46),
-          new C_ENGINE.Vector3(-1.76, 0.49, -0.28)
-        ],
-        wTop: 0.68, wBot: 0.90, speed: 1.12, phase: 0.9
-      },
-      // 1단 → 연화지 수면 (우측 여울 돌턱을 피해 좌·중앙 넓은 주 폭포 + 우측 맑은 보조 물줄기)
-      {
-        pts: [
-          new C_ENGINE.Vector3(-0.62, 0.50, 0.65),
-          new C_ENGINE.Vector3(-0.66, 0.22, 0.96),
-          new C_ENGINE.Vector3(-0.70, localWaterY - 0.03, 1.16)
-        ],
-        wTop: 2.05, wBot: 2.42, speed: 1.14, phase: 0.0
-      },
-      {
-        pts: [
-          new C_ENGINE.Vector3(1.58, 0.50, 0.66),
-          new C_ENGINE.Vector3(1.60, 0.22, 0.96),
-          new C_ENGINE.Vector3(1.62, localWaterY - 0.03, 1.16)
-        ],
-        wTop: 0.78, wBot: 1.02, speed: 1.18, phase: 2.2
-      }
-    ];
-    for (const cf of cascadeFalls) {
-      const fallGeo = this.createWaterfallRibbonGeo(cf.pts, cf.wTop, cf.wBot, 10, 16);
-      const fallMesh = new C_ENGINE.Mesh(fallGeo, this.createWaterfallMaterial(cf.speed, cf.phase));
-      fallMesh.renderOrder = 4;
-      fallMesh.userData.dynamic = true;
-      wfGroup.add(fallMesh);
-    }
-
-    // 6. 최종 연못 유입부 백색 포말(거품 소) & 확산 파문
-    const plungeSpots = [
-      { x: -0.70, z: 1.24, radius: 1.65, phase: 0.0 },
-      { x: 1.62, z: 1.24, radius: 1.05, phase: 1.8 }
-    ];
-    for (const sp of plungeSpots) {
-      const foamGeo = new C_ENGINE.PlaneGeometry(sp.radius * 2, sp.radius * 2);
-      foamGeo.rotateX(-Math.PI / 2);
-      const foamMesh = new C_ENGINE.Mesh(foamGeo, this.createPlungeFoamMaterial(sp.phase));
-      foamMesh.position.set(sp.x, localWaterY + 0.022, sp.z);
-      foamMesh.renderOrder = 5;
-      foamMesh.userData.dynamic = true;
-      wfGroup.add(foamMesh);
-
-      for (let k = 0; k < 2; k++) {
-        const rGeo = new C_ENGINE.RingGeometry(0.24, 0.32, 28);
-        rGeo.rotateX(-Math.PI / 2);
-        const rMat = new C_ENGINE.MeshBasicMaterial({
-          color: 0xf0fdfc,
-          transparent: true,
-          opacity: 0.40,
-          depthWrite: false
-        });
-        const rMesh = new C_ENGINE.Mesh(rGeo, rMat);
-        rMesh.position.set(sp.x, localWaterY + 0.018, sp.z);
-        rMesh.renderOrder = 5;
-        rMesh.userData.dynamic = true;
-        wfGroup.add(rMesh);
-        this.ripples.push({
-          mesh: rMesh,
-          mat: rMat,
-          phase: sp.phase + k * 1.2,
-          speed: 0.85
-        });
-      }
-    }
-
-    // 7. 계곡 단차와 연못 유입부에 은은하게 피어오르는 물안개
-    const mistOrigins = [
-      { x: -1.20, y: localWaterY + 0.12, z: 1.22 },
-      { x: 1.25, y: localWaterY + 0.12, z: 1.22 },
-      { x: -0.98, y: 1.22, z: -1.85 },
-      { x: 0.98, y: 1.22, z: -1.85 }
-    ];
-    const mistCount = this.isMobile ? 10 : 18;
-    const mistGeo = new C_ENGINE.PlaneGeometry(1.1, 1.1);
-    for (let i = 0; i < mistCount; i++) {
-      const sp = mistOrigins[i % mistOrigins.length];
-      const mistMat = new C_ENGINE.MeshBasicMaterial({
-        map: m.cloudTex,
-        color: 0xeef8fa,
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false
-      });
-      const mistMesh = new C_ENGINE.Mesh(mistGeo, mistMat);
-      mistMesh.renderOrder = 6;
-      mistMesh.userData.dynamic = true;
-      wfGroup.add(mistMesh);
-      this.waterfallMists.push({
-        mesh: mistMesh,
-        mat: mistMat,
-        originX: sp.x + ((i % 5) - 2) * 0.24,
-        originY: sp.y,
-        originZ: sp.z + ((i % 3) - 1) * 0.16,
-        driftX: ((i % 7) - 3) * 0.10,
-        driftZ: 0.28 + (i % 4) * 0.10,
-        riseH: 0.65 + (i % 4) * 0.18,
-        baseScale: 0.50 + (i % 4) * 0.20,
-        phase: (i / mistCount) * Math.PI * 2,
-        speed: 0.38 + (i % 3) * 0.09
-      });
-    }
-
-    // 8. 낙수 지점 작은 물방울 비산
-    const dropCount = this.isMobile ? 10 : 20;
-    const dropGeo = new C_ENGINE.SphereGeometry(0.036, 6, 5);
-    const dropMat = new C_ENGINE.MeshBasicMaterial({
-      color: 0xf4fcff,
-      transparent: true,
-      opacity: 0.76,
-      depthWrite: false
-    });
-    for (let i = 0; i < dropCount; i++) {
-      const sp = plungeSpots[i % plungeSpots.length];
-      const dropMesh = new C_ENGINE.Mesh(dropGeo, dropMat);
-      dropMesh.renderOrder = 6;
-      dropMesh.userData.dynamic = true;
-      wfGroup.add(dropMesh);
-      const ang = (i * 2.39996) % (Math.PI * 2);
-      this.waterfallDrops.push({
-        mesh: dropMesh,
-        originX: sp.x + Math.cos(ang) * 0.28,
-        originY: localWaterY + 0.06,
-        originZ: sp.z + Math.sin(ang) * 0.16,
-        vx: Math.cos(ang) * (0.30 + (i % 4) * 0.10),
-        vz: 0.22 + Math.abs(Math.sin(ang)) * (0.30 + (i % 3) * 0.12),
-        peakH: 0.32 + (i % 5) * 0.09,
-        phase: (i / dropCount) * 1.4,
-        speed: 1.32 + (i % 3) * 0.20
-      });
-    }
-
-    group.add(wfGroup);
+    const res = this.waterfallBuilder.build(group);
+    if (res.ripples?.length) this.ripples.push(...res.ripples);
+    if (res.mists?.length) this.waterfallMists.push(...res.mists);
+    if (res.drops?.length) this.waterfallDrops.push(...res.drops);
   }
 
   buildShoreReedsInstanced(group) {
