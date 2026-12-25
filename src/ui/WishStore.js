@@ -4,6 +4,8 @@
 
 import { STORAGE_KEYS, INITIAL_WISHES } from '../config/constants.js';
 
+const SEED_HAPJANG_VERSION = 2;
+
 const LEGACY_KEYS = [
   'chakyeong_3d_wishes_v1',
   'chakyeong_3d_wishes_v2',
@@ -176,11 +178,13 @@ export class WishStore {
             const refreshed = filtered.map((w) => {
               const seed = seedMap.get(w.id);
               if (seed) {
+                const needsHapjangReset = w.seedVersion !== SEED_HAPJANG_VERSION;
                 if (
                   w.author !== seed.author ||
                   w.text !== seed.text ||
                   w.date !== seed.date ||
-                  w.space !== 'cheongpungsa'
+                  w.space !== 'cheongpungsa' ||
+                  needsHapjangReset
                 ) {
                   updatedAny = true;
                   return {
@@ -188,7 +192,9 @@ export class WishStore {
                     space: 'cheongpungsa',
                     author: seed.author,
                     text: seed.text,
-                    date: seed.date
+                    date: seed.date,
+                    hapjang: needsHapjangReset ? seed.hapjang : w.hapjang,
+                    seedVersion: SEED_HAPJANG_VERSION
                   };
                 }
                 return w;
@@ -209,7 +215,7 @@ export class WishStore {
             const mergedDefaults = [];
             for (const seed of INITIAL_WISHES) {
               if (!existingIds.has(seed.id)) {
-                mergedDefaults.push({ ...seed });
+                mergedDefaults.push({ ...seed, seedVersion: SEED_HAPJANG_VERSION });
               }
             }
             if (mergedDefaults.length > 0 || updatedAny) {
@@ -230,7 +236,7 @@ export class WishStore {
     } catch (err) {
       console.warn('LocalStorage fallback:', err);
     }
-    return INITIAL_WISHES.map((w) => ({ ...w }));
+    return INITIAL_WISHES.map((w) => ({ ...w, seedVersion: SEED_HAPJANG_VERSION }));
   }
 
   saveWishes() {
