@@ -250,20 +250,10 @@ body.zen-mode .top-bar.hud-chrome {
   background: rgba(16, 20, 28, 0.84);
 }
 
-.tea-support-btn {
-  border-color: rgba(245, 158, 11, 0.52);
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.18), 0 12px 32px rgba(0, 0, 0, 0.42);
-}
-
 .tea-support-btn .teacup-svg-icon {
-  width: 26px;
-  height: 26px;
+  width: 23px;
+  height: 23px;
   display: block;
-}
-
-.tea-support-btn .tea-ring {
-  stroke: rgba(245, 158, 11, 0.72);
-  transition: stroke 0.25s ease, opacity 0.25s ease;
 }
 
 .tea-support-btn .tea-steam {
@@ -273,13 +263,8 @@ body.zen-mode .top-bar.hud-chrome {
 }
 
 .tea-support-btn:hover {
-  border-color: rgba(245, 158, 11, 0.82);
-  box-shadow: 0 0 22px rgba(245, 158, 11, 0.32);
-}
-
-.tea-support-btn:hover .tea-ring,
-.tea-support-btn[aria-expanded="true"] .tea-ring {
-  stroke: var(--accent-lantern);
+  border-color: var(--accent-lantern);
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.38);
 }
 
 .tea-support-btn:hover .tea-steam,
@@ -474,6 +459,11 @@ body.zen-mode .top-bar.hud-chrome {
 }
 
 .icon-btn.active-audio {
+  border-color: var(--accent-lantern);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.3);
+}
+
+.icon-btn.tea-support-btn {
   border-color: var(--accent-lantern);
   box-shadow: 0 0 18px rgba(245, 158, 11, 0.3);
 }
@@ -1804,8 +1794,8 @@ body.zen-mode .zen-restore-pill {
   }
 
   .tea-support-btn .teacup-svg-icon {
-    width: 24px;
-    height: 24px;
+    width: 21px;
+    height: 21px;
   }
 
   .tea-support-modal {
