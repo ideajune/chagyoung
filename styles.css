@@ -256,8 +256,8 @@ body.zen-mode .top-bar.hud-chrome {
 }
 
 .tea-support-btn .teacup-svg-icon {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   display: block;
 }
 
@@ -487,11 +487,6 @@ body.zen-mode .top-bar.hud-chrome {
   border-radius: 50%;
   justify-content: center;
   gap: 0;
-}
-
-.icon-btn.tea-support-btn {
-  width: 46px;
-  height: 46px;
 }
 
 /* ==========================================================================
@@ -1808,14 +1803,9 @@ body.zen-mode .zen-restore-pill {
     height: 38px;
   }
 
-  .icon-btn.tea-support-btn {
-    width: 42px;
-    height: 42px;
-  }
-
   .tea-support-btn .teacup-svg-icon {
-    width: 27px;
-    height: 27px;
+    width: 24px;
+    height: 24px;
   }
 
   .tea-support-modal {
