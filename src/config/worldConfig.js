@@ -308,8 +308,20 @@ export const WISH_GARDEN_CONFIG = {
     { x: -33.6, z: 0.6, r: 0.52 },
     { x: -23.4, z: -9.6, r: 0.52 },
     { x: -33.6, z: -9.6, r: 0.52 }
-  ]
+  ],
+  // 서쪽 소원 연등 정원 · 소원정 구역 판정 경계 (동측 등가 아치 입구 ~ 서측 정원 끝)
+  lanternZone: {
+    maxX: -19.5,
+    minZ: -15.6,
+    maxZ: 7.2
+  }
 };
+
+export function isInSowonjeongZone(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const zone = WISH_GARDEN_CONFIG.lanternZone;
+  return x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ;
+}
 
 export const COURTYARD_CONFIG = {
   groundY: -0.78,

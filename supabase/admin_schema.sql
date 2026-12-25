@@ -89,7 +89,7 @@ create policy "wishes_insert_anon"
   for insert
   to anon
   with check (
-    space = 'cheongpungsa'
+    space in ('cheongpungsa', 'sowonjeong')
     and hapjang = 1
     and is_hidden = false
     and char_length(trim(text)) > 0
@@ -102,7 +102,7 @@ create policy "wishes_insert_authenticated"
   to authenticated
   with check (
     (
-      space = 'cheongpungsa'
+      space in ('cheongpungsa', 'sowonjeong')
       and hapjang = 1
       and is_hidden = false
       and char_length(trim(text)) > 0

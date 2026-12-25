@@ -20,6 +20,15 @@ const COLOR_LABELS = {
   moon: '달빛 한지'
 };
 
+const SPACE_LABELS = {
+  cheongpungsa: '차경루',
+  sowonjeong: '소원정'
+};
+
+function getSpaceLabel(space) {
+  return space === 'sowonjeong' ? SPACE_LABELS.sowonjeong : SPACE_LABELS.cheongpungsa;
+}
+
 const TAG_LIST = ['마음 평안', '가족 건강', '소망 성취', '인연과 사랑', '오늘의 감사'];
 
 function escapeHtml(str) {
@@ -757,7 +766,7 @@ class AdminApp {
             <div class="recent-wish-top">
               <span class="tag-cell">
                 <span class="lantern-dot color-${colorKey}"></span>
-                <span>${escapeHtml(w.tag)}</span>
+                <span>${escapeHtml(getSpaceLabel(w.space))} · ${escapeHtml(w.tag)}</span>
               </span>
               ${statusPill}
             </div>
@@ -857,6 +866,7 @@ class AdminApp {
                   <span class="lantern-dot color-${colorKey}" title="${COLOR_LABELS[colorKey]}"></span>
                   <span>${escapeHtml(w.tag)}</span>
                 </div>
+                <div class="wish-id-sub">${escapeHtml(getSpaceLabel(w.space))}</div>
               </td>
               <td class="col-text">
                 <div class="wish-text-main">${escapeHtml(w.text)}</div>
@@ -1014,6 +1024,7 @@ class AdminApp {
     const backdrop = document.getElementById('wish-editor-backdrop');
     const titleEl = document.getElementById('wish-editor-title');
     const idInput = document.getElementById('edit-wish-id');
+    const spaceInput = document.getElementById('edit-wish-space');
     const authorInput = document.getElementById('edit-wish-author');
     const tagInput = document.getElementById('edit-wish-tag');
     const colorInput = document.getElementById('edit-wish-color');
@@ -1025,6 +1036,7 @@ class AdminApp {
     if (wish) {
       titleEl.textContent = '소원 연등 수정';
       idInput.value = wish.id;
+      if (spaceInput) spaceInput.value = wish.space === 'sowonjeong' ? 'sowonjeong' : 'cheongpungsa';
       authorInput.value = wish.author || '';
       tagInput.value = TAG_LIST.includes(wish.tag) ? wish.tag : TAG_LIST[0];
       colorInput.value = COLOR_LABELS[wish.color] ? wish.color : 'amber';
@@ -1034,6 +1046,7 @@ class AdminApp {
     } else {
       titleEl.textContent = '관리자 소원 연등 직접 등록';
       idInput.value = '';
+      if (spaceInput) spaceInput.value = 'cheongpungsa';
       authorInput.value = '청풍사 지기';
       tagInput.value = '마음 평안';
       colorInput.value = 'amber';
@@ -1056,6 +1069,7 @@ class AdminApp {
     const saveBtn = document.getElementById('save-wish-editor-btn');
     const id = document.getElementById('edit-wish-id').value.trim();
     const payload = {
+      space: document.getElementById('edit-wish-space')?.value || 'cheongpungsa',
       author: document.getElementById('edit-wish-author').value.trim(),
       tag: document.getElementById('edit-wish-tag').value,
       color: document.getElementById('edit-wish-color').value,
@@ -1082,7 +1096,7 @@ class AdminApp {
       } else {
         const created = await this.service.createWish(payload);
         this.state.wishes.unshift(created);
-        this.showToast('새 소원 연등이 차경루에 등록되었습니다.');
+        this.showToast(`새 소원 연등이 ${getSpaceLabel(created.space)}에 등록되었습니다.`);
       }
       this.closeWishEditor();
       this.renderAll();
@@ -1186,12 +1200,13 @@ class AdminApp {
     }
 
     const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-    const headers = ['ID', '등록일', '작성자', '갈래', '빛깔', '합장수', '상태', '소원글귀'];
+    const headers = ['ID', '위치', '등록일', '작성자', '갈래', '빛깔', '합장수', '상태', '소원글귀'];
     const lines = [
       headers.map(csvEscape).join(','),
       ...rows.map((w) =>
         [
           w.id,
+          getSpaceLabel(w.space),
           w.date || toKstDateKey(w.created_at),
           w.author,
           w.tag,

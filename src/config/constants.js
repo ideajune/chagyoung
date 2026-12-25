@@ -17,11 +17,24 @@ export const SPACE_META = {
     eyebrow: '차경(借景) 3D · 청풍사',
     title: '청풍사와 차경루',
     caption: '광활한 박석 마당과 차경루 처마 너머로 시원하게 펼쳐지는 산맥의 능선과 운해',
+    shortName: '차경루',
     locationBadge: '청풍사 차경루 처마 밑',
+    writeTitle: '차경루 소원 연등 달기',
     writeDesc: '운해 능선이 내려다보이는 차경루 처마 밑에 3D 연등을 매달아 바람에 소원을 실어 보냅니다.',
+    submitLabel: '🏮 차경루 처마에 연등 걸기',
     defaultBellMix: 50,
     defaultWaterMix: 50,
     defaultWindMix: 50
+  },
+  sowonjeong: {
+    eyebrow: '소원 연등 정원 · 청풍사',
+    title: '청풍사 소원정',
+    caption: '반딧불이와 은은한 연등 불빛이 어우러지는 서쪽 소원정 처마와 회랑',
+    shortName: '소원정',
+    locationBadge: '청풍사 소원정',
+    writeTitle: '소원정 소원 연등 달기',
+    writeDesc: '반딧불이가 머무는 소원정 처마에 3D 연등을 매달아 바람에 소원을 실어 보냅니다.',
+    submitLabel: '🏮 소원정에 연등 걸기'
   }
 };
 

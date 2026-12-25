@@ -73,13 +73,13 @@ drop policy if exists "wishes_insert_public" on public.wishes;
 drop policy if exists "wishes_insert_anon" on public.wishes;
 create policy "wishes_insert_anon"
   on public.wishes for insert to anon
-  with check (space = 'cheongpungsa' and hapjang = 1 and is_hidden = false and char_length(trim(text)) > 0);
+  with check (space in ('cheongpungsa', 'sowonjeong') and hapjang = 1 and is_hidden = false and char_length(trim(text)) > 0);
 
 drop policy if exists "wishes_insert_authenticated" on public.wishes;
 create policy "wishes_insert_authenticated"
   on public.wishes for insert to authenticated
   with check (
-    (space = 'cheongpungsa' and hapjang = 1 and is_hidden = false and char_length(trim(text)) > 0)
+    (space in ('cheongpungsa', 'sowonjeong') and hapjang = 1 and is_hidden = false and char_length(trim(text)) > 0)
     or (select public.is_sansa_admin())
   );
 
@@ -267,7 +267,7 @@ export class AdminService {
     }));
   }
 
-  async createWish({ color, author, tag, text, hapjang = 1, is_hidden = false }) {
+  async createWish({ space = 'cheongpungsa', color, author, tag, text, hapjang = 1, is_hidden = false }) {
     await this.init();
     const now = new Date();
     const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(
@@ -276,7 +276,7 @@ export class AdminService {
 
     const row = {
       id: `wish-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      space: 'cheongpungsa',
+      space: space === 'sowonjeong' ? 'sowonjeong' : 'cheongpungsa',
       color: ['amber', 'lotus', 'jade', 'moon'].includes(color) ? color : 'amber',
       author: String(author || '청풍사 지기').trim().slice(0, 30) || '청풍사 지기',
       tag: String(tag || '마음 평안').trim().slice(0, 30) || '마음 평안',
@@ -309,6 +309,9 @@ export class AdminService {
   async updateWish(wishId, patch) {
     await this.init();
     const payload = {};
+    if (patch.space === 'cheongpungsa' || patch.space === 'sowonjeong') {
+      payload.space = patch.space;
+    }
     if (typeof patch.author === 'string') payload.author = patch.author.trim().slice(0, 30);
     if (typeof patch.tag === 'string') payload.tag = patch.tag.trim().slice(0, 30);
     if (typeof patch.text === 'string') payload.text = patch.text.trim().slice(0, 200);

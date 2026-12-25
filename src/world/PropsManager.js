@@ -17,6 +17,7 @@ export class PropsManager {
 
     this.interactiveTargets = [];
     this.gardenLanternTargets = [];
+    this.wishGardenBuilder = null;
     this.cushionEntries = [];
     this.cushionHitMeshes = [];
     this.seatInfoProvider = null;
@@ -100,6 +101,24 @@ export class PropsManager {
     this.indoorCushionHitMeshes = this.indoorCushionEntries.map((e) => e.hitMesh).filter(Boolean);
     this.indoorSeatInfoProvider = indoorSeatInfoProvider;
     this.rebuildPickTargetsCache();
+  }
+
+  setWishGardenBuilder(builder) {
+    this.wishGardenBuilder = builder || null;
+    this.gardenLanternTargets = builder?.interactiveEntries || [];
+    this.interactiveTargets = [
+      ...this.interactiveTargets.filter((obj) => !obj.userData?.isSowonjeong),
+      ...this.gardenLanternTargets
+    ];
+    this.rebuildPickTargetsCache();
+  }
+
+  getSharedMyLanternAssets() {
+    return {
+      haloGeo: this.sharedMyLanternHaloGeo,
+      haloMat: this.sharedMyLanternHaloMat,
+      starMat: this.sharedMyLanternStarMat
+    };
   }
 
   registerGardenLanternTargets(targets = []) {
@@ -268,17 +287,33 @@ export class PropsManager {
     this._lanternDisposableGeos = [];
     this._lanternDisposableMats = [];
 
+    const chagyeongruWishes = allWishes.filter(
+      (w) => !w.space || w.space === 'cheongpungsa' || w.space === 'buseoksa'
+    );
+    const sowonjeongWishes = allWishes.filter((w) => w.space === 'sowonjeong');
+
+    if (this.wishGardenBuilder) {
+      this.gardenLanternTargets = this.wishGardenBuilder.rebuildLanterns(
+        sowonjeongWishes,
+        chagyeongruWishes,
+        activeWishId,
+        myWishIds,
+        this.getSharedMyLanternAssets()
+      );
+    }
+
     this.lanternMeshes = [];
     this.interactiveTargets = [
       ...this.interactiveTargets.filter((obj) => obj.userData?.type === 'windbell'),
       ...(this.gardenLanternTargets || [])
     ];
 
-    const spaceWishes = allWishes.filter(
-      (w) => !w.space || w.space === 'cheongpungsa' || w.space === 'buseoksa'
-    );
+    const spaceWishes = chagyeongruWishes;
     const total = spaceWishes.length;
-    if (total === 0) return;
+    if (total === 0) {
+      this.rebuildPickTargetsCache();
+      return;
+    }
 
     const bodyGeo = this.sharedLanternBodyGeo;
     const capGeo = this.sharedLanternCapGeo;
@@ -463,9 +498,24 @@ export class PropsManager {
     return tex;
   }
 
-  getLanternWorldPos(wishId) {
+  getLanternInfo(wishId) {
+    if (!wishId) return null;
+    const gardenInfo = this.wishGardenBuilder?.getLanternInfo(wishId);
+    if (gardenInfo?.isUserWish) {
+      return gardenInfo;
+    }
     const found = this.lanternMeshes.find((l) => l.wishId === wishId);
-    return found ? found.bodyMesh.userData.worldPos : null;
+    if (found) {
+      return {
+        worldPos: found.bodyMesh.userData.worldPos,
+        isSowonjeong: false
+      };
+    }
+    return gardenInfo || null;
+  }
+
+  getLanternWorldPos(wishId) {
+    return this.getLanternInfo(wishId)?.worldPos || null;
   }
 
   /**
@@ -478,6 +528,7 @@ export class PropsManager {
           l.wishId === activeWishId ? 0.55 : l.isMine ? 0.42 : 0.28;
       }
     }
+    this.wishGardenBuilder?.setActiveLantern(activeWishId);
   }
 
   exciteWindBell() {
@@ -498,10 +549,10 @@ export class PropsManager {
     this.sonicRings.push({ mesh: ringMesh, mat: ringMat, scale: 1, alpha: 0.9 });
   }
 
-  spawnHapjangParticles3D(wishId) {
-    const targetLantern = this.lanternMeshes.find((l) => l.wishId === wishId);
-    const origin = targetLantern
-      ? targetLantern.bodyMesh.userData.worldPos.clone()
+  spawnHapjangParticles3D(wishId, overrideWorldPos = null) {
+    const targetWorldPos = overrideWorldPos || this.getLanternWorldPos(wishId);
+    const origin = targetWorldPos
+      ? targetWorldPos.clone()
       : new C_ENGINE.Vector3(0, 3.6, -15.8);
 
     const particleGeo = this.sharedHapjangParticleGeo;

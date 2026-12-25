@@ -554,7 +554,7 @@ export class BuseoksaBuilder {
   update(elapsed, dt) {
     this.updateClouds(elapsed);
     this.yeonhwajiBuilder?.update(elapsed, dt);
-    this.wishGardenBuilder?.update(elapsed, dt);
+    this.wishGardenBuilder?.update(elapsed, dt, this.sceneManager.camera?.position);
     this.interiorBuilder?.update(elapsed, dt);
   }
 

@@ -40,7 +40,7 @@ create policy "wishes_insert_public"
   for insert
   to anon, authenticated
   with check (
-    space = 'cheongpungsa'
+    space in ('cheongpungsa', 'sowonjeong')
     and hapjang = 1
     and char_length(trim(text)) > 0
   );

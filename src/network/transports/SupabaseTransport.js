@@ -514,7 +514,7 @@ export class SupabaseTransport {
     if (this.supabase && wish?.id) {
       const row = {
         id: wish.id,
-        space: 'cheongpungsa',
+        space: wish.space === 'sowonjeong' ? 'sowonjeong' : 'cheongpungsa',
         color: wish.color || 'amber',
         author: String(wish.author || '산사 나그네').slice(0, 30),
         tag: String(wish.tag || '마음 평안').slice(0, 30),

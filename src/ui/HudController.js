@@ -3,7 +3,8 @@
  */
 
 import { SPACE_META, TEA_SUPPORT_CONFIG, LANTERN_COLORS } from '../config/constants.js';
-import { WishStore } from './WishStore.js';
+import { isInSowonjeongZone } from '../config/worldConfig.js';
+import { WishStore, normalizeWishSpace } from './WishStore.js';
 
 export class HudController {
   constructor({ wishStore, propsManager, cameraController, audioEngine }) {
@@ -16,6 +17,9 @@ export class HudController {
     this.multiplayerClient = null;
 
     this.activeWishId = null;
+    this.activeLanternWorldPos = null;
+    this.isInSowonjeong = false;
+    this.activeWriteSpace = 'cheongpungsa';
     this.selectedLanternColor = 'amber';
     this.selectedTeaTierId = TEA_SUPPORT_CONFIG.defaultTierId || 'refreshment';
     this.breathGuideTimer = null;
@@ -92,6 +96,27 @@ export class HudController {
 
   isTeaModalOpen() {
     return Boolean(document.getElementById('tea-modal-backdrop')?.classList.contains('open'));
+  }
+
+  getSpaceMeta(space) {
+    return normalizeWishSpace(space) === 'sowonjeong'
+      ? SPACE_META.sowonjeong
+      : SPACE_META.buseoksa;
+  }
+
+  updateLanternZoneFromPosition(x, z) {
+    const inSowon = isInSowonjeongZone(x, z);
+    if (inSowon === this.isInSowonjeong) return;
+    this.isInSowonjeong = inSowon;
+
+    const btn = document.getElementById('open-write-modal-btn');
+    const labelEl = document.getElementById('open-write-modal-label');
+    if (btn) {
+      btn.title = inSowon ? '소원정에 소원 연등 달기' : '차경루 처마에 소원 연등 달기';
+    }
+    if (labelEl) {
+      labelEl.textContent = inSowon ? '🏮 소원정 등달기' : '🏮 소원연등달기';
+    }
   }
 
   sync3DLanterns() {
@@ -303,7 +328,8 @@ export class HudController {
       text.textContent = wish.text;
       const meta = document.createElement('span');
       meta.className = 'my-wish-meta';
-      meta.textContent = `${wish.date || ''} · 🙏 ${wish.hapjang} · ${wish.tag || ''}`;
+      const placeName = this.getSpaceMeta(wish.space).shortName || '차경루';
+      meta.textContent = `${placeName} · ${wish.date || ''} · 🙏 ${wish.hapjang} · ${wish.tag || ''}`;
       main.append(text, meta);
 
       btn.append(dot, main);
@@ -375,19 +401,32 @@ export class HudController {
     return true;
   }
 
-  openWishReader(wishId) {
+  openWishReader(wishId, options = {}) {
     const wish = this.wishStore.getWishById(wishId);
     if (!wish) return;
 
     this.activeWishId = wishId;
     this.propsManager.setActiveLantern(this.activeWishId);
 
-    const worldPos = this.propsManager.getLanternWorldPos(wishId);
-    if (worldPos) {
-      this.cameraController.focusOnLantern(worldPos);
+    const clickedTarget = options?.lanternTarget;
+    const lanternInfo = clickedTarget?.worldPos
+      ? {
+          worldPos: clickedTarget.worldPos,
+          focusDir: clickedTarget.focusDir || null,
+          focusDist: clickedTarget.focusDist || null,
+          isSowonjeong: Boolean(clickedTarget.isSowonjeong)
+        }
+      : this.propsManager.getLanternInfo(wishId);
+
+    this.activeLanternWorldPos = lanternInfo?.worldPos || null;
+    if (lanternInfo?.worldPos) {
+      this.cameraController.focusOnLantern(lanternInfo.worldPos, lanternInfo);
     }
 
-    const meta = SPACE_META.buseoksa;
+    const isSowonjeong = Boolean(
+      lanternInfo?.isSowonjeong || normalizeWishSpace(wish.space) === 'sowonjeong'
+    );
+    const meta = this.getSpaceMeta(isSowonjeong ? 'sowonjeong' : 'cheongpungsa');
     const setElText = (id, text) => {
       const el = document.getElementById(id);
       if (el) el.textContent = text;
@@ -412,17 +451,20 @@ export class HudController {
   closeWishReader() {
     if (!this.activeWishId) return;
     this.activeWishId = null;
+    this.activeLanternWorldPos = null;
     document.getElementById('wish-reader-card')?.classList.remove('open');
     this.propsManager.setActiveLantern(null);
     this.cameraController.returnToFollow();
   }
 
   navigateWish(direction) {
-    const spaceWishes = this.wishStore.getWishes();
-    if (spaceWishes.length === 0) return;
-    const idx = spaceWishes.findIndex((w) => w.id === this.activeWishId);
-    const nextIdx = (idx + direction + spaceWishes.length) % spaceWishes.length;
-    this.openWishReader(spaceWishes[nextIdx].id);
+    const chagyeongruWishes = this.wishStore.getWishesBySpace('cheongpungsa');
+    const sowonjeongWishes = this.wishStore.getWishesBySpace('sowonjeong');
+    const orderedWishes = [...chagyeongruWishes, ...sowonjeongWishes];
+    if (orderedWishes.length === 0) return;
+    const idx = orderedWishes.findIndex((w) => w.id === this.activeWishId);
+    const nextIdx = (idx + direction + orderedWishes.length) % orderedWishes.length;
+    this.openWishReader(orderedWishes[nextIdx].id);
   }
 
   handleHapjangClick() {
@@ -441,14 +483,24 @@ export class HudController {
     }
 
     this.multiplayerClient?.publishWishHapjang(wish.id, wish.hapjang);
-    this.propsManager.spawnHapjangParticles3D(wish.id);
+    this.propsManager.spawnHapjangParticles3D(wish.id, this.activeLanternWorldPos);
     this.showToast('🙏 따뜻한 합장의 마음이 3D 연등 불빛을 타고 하늘로 피어오릅니다.');
   }
 
   openWriteModal() {
-    const meta = SPACE_META.buseoksa;
+    const playerPos = this.wandererManager?.selfActor?.group?.position;
+    if (playerPos) {
+      this.updateLanternZoneFromPosition(playerPos.x, playerPos.z);
+    }
+    this.activeWriteSpace = this.isInSowonjeong ? 'sowonjeong' : 'cheongpungsa';
+
+    const meta = this.getSpaceMeta(this.activeWriteSpace);
+    const titleEl = document.getElementById('write-modal-title');
+    if (titleEl && meta.writeTitle) titleEl.textContent = meta.writeTitle;
     const descEl = document.getElementById('write-modal-desc');
-    if (descEl) descEl.textContent = meta.writeDesc;
+    if (descEl && meta.writeDesc) descEl.textContent = meta.writeDesc;
+    const submitBtn = document.getElementById('submit-lantern-btn');
+    if (submitBtn && meta.submitLabel) submitBtn.textContent = meta.submitLabel;
 
     const authorInput = document.getElementById('wish-author');
     if (authorInput && this.wandererManager?.profile?.name) {
@@ -477,8 +529,10 @@ export class HudController {
     const defaultAuthor = this.wandererManager?.profile?.name || '산사 나그네';
     const author = authorInput?.value.trim() || defaultAuthor;
     const tag = tagSelect?.value || '마음 평안';
+    const targetSpace = this.activeWriteSpace === 'sowonjeong' ? 'sowonjeong' : 'cheongpungsa';
 
     const newWish = this.wishStore.addWish({
+      space: targetSpace,
       color: this.selectedLanternColor,
       author,
       tag,
@@ -491,7 +545,7 @@ export class HudController {
       .catch(() => null)
       .then((ownerHash) => this.multiplayerClient?.publishWishAdded(newWish, { ownerHash }));
 
-    // 새 연등을 처마에 즉시 걸고(이전엔 새로고침 전까지 3D에 보이지 않았음) 내 연등 목록 갱신
+    // 새 연등을 차경루 또는 소원정 처마에 즉시 걸고 내 연등 목록 갱신
     this.sync3DLanterns();
 
     if (textInput) textInput.value = '';
@@ -501,8 +555,9 @@ export class HudController {
 
     this.closeWriteModal();
     this.openWishReader(newWish.id);
-    this.propsManager.spawnHapjangParticles3D(newWish.id);
-    this.showToast('🏮 연등이 밝혀졌어요! "📌 나에게 저장 링크"를 카톡 나에게 보내 두면 다른 기기에서도 내 연등으로 인식돼요.');
+    this.propsManager.spawnHapjangParticles3D(newWish.id, this.activeLanternWorldPos);
+    const placePrefix = targetSpace === 'sowonjeong' ? '소원정에 ' : '';
+    this.showToast(`🏮 ${placePrefix}연등이 밝혀졌어요! "📌 나에게 저장 링크"를 카톡 나에게 보내 두면 다른 기기에서도 내 연등으로 인식돼요.`);
   }
 
   handleRemoteWishesSync(remoteWishes, options = {}) {
@@ -522,7 +577,9 @@ export class HudController {
     this.sync3DLanterns();
     if (this.tryOpenDeepLinkWish()) return;
     this.propsManager.spawnHapjangParticles3D(added.id);
-    this.showToast(`🏮 '${added.author}'님이 차경루 처마에 새 소원 연등을 걸었습니다.`);
+    const placePhrase =
+      normalizeWishSpace(added.space) === 'sowonjeong' ? '소원정에' : '차경루 처마에';
+    this.showToast(`🏮 '${added.author}'님이 ${placePhrase} 새 소원 연등을 걸었습니다.`);
   }
 
   handleRemoteWishUpdated(wish) {
@@ -558,6 +615,8 @@ export class HudController {
     if (this.activeWishId === wishId) {
       const countEl = document.getElementById('reader-hapjang-count');
       if (countEl) countEl.textContent = String(updated.hapjang);
+      this.propsManager.spawnHapjangParticles3D(wishId, this.activeLanternWorldPos);
+      return;
     }
     this.propsManager.spawnHapjangParticles3D(wishId);
   }

@@ -89,6 +89,7 @@ function bootstrapApp() {
 
   // 3. 인터랙티브 오브젝트(풍경종·연등·차경루 21석 방석·낙엽·파티클) 매니저 초기화
   const propsManager = new PropsManager(sceneManager, materials);
+  propsManager.setWishGardenBuilder(buseoksaBuilder.wishGardenBuilder);
 
   // 4. 사운드스케이프 오디오 엔진, 소원 저장소 및 HUD 컨트롤러 초기화
   let hudController = null;
@@ -119,7 +120,6 @@ function bootstrapApp() {
     buseoksaBuilder.getIndoorCushionEntries(),
     (hallSeatIdx) => wandererManager.getIndoorSeatInfo(hallSeatIdx)
   );
-  propsManager.registerGardenLanternTargets(buseoksaBuilder.getGardenLanternTargets());
   hudController.bindWandererActions(wandererManager);
 
   // 5-1. 21인 정원제 산방(채널) 실시간 멀티플레이어 클라이언트 연결
@@ -186,7 +186,7 @@ function bootstrapApp() {
             return;
           }
           if (target.type === 'lantern' && target.wishId) {
-            hudController.openWishReader(target.wishId);
+            hudController.openWishReader(target.wishId, { lanternTarget: target });
             return;
           }
           if (target.type === 'cushion' && Number.isInteger(target.seatIndex)) {
@@ -234,6 +234,7 @@ function bootstrapApp() {
     const playerPos = wandererManager.selfActor?.group?.position;
     if (playerPos) {
       audioEngine.updateListenerPosition(playerPos.x, playerPos.z);
+      hudController.updateLanternZoneFromPosition(playerPos.x, playerPos.z);
     }
     cameraController.update(elapsed, dt);
     buseoksaBuilder.update(elapsed, dt);

@@ -21,11 +21,24 @@ export class WishGardenBuilder {
     this.fireflyData = [];
     this.fireflyDummy = new C_ENGINE.Object3D();
     this._lanternBodyMats = {};
+    this._disposableGeos = [];
+    this._disposableMats = [];
+    this.lanternsGroup = null;
+    this.eaveSlots = [];
+    this.pavilionSlots = [];
+    this.garlandSlots = [];
+    this.archSlots = [];
+    this._pavilionColTop = WISH_GARDEN_CONFIG.plinthY + 3.05;
   }
 
   build(parent) {
     const group = new C_ENGINE.Group();
     group.name = 'WestWishLanternGarden';
+
+    this.eaveSlots = [];
+    this.pavilionSlots = [];
+    this.garlandSlots = [];
+    this.archSlots = [];
 
     this.buildGardenPathsAndPlaza(group);
     this.buildSowonPavilion(group);
@@ -34,6 +47,16 @@ export class WishGardenBuilder {
     this.buildGardenStoneLanternsAndBenches(group);
     this.buildLotusStoneBasin(group);
     this.buildFireflyParticlesInstanced(group);
+
+    this.initPavilionEaveSlots();
+
+    // 동적 소원 연등 전용 루트 (StaticMeshBatcher 병합 제외 대상)
+    this.lanternsGroup = new C_ENGINE.Group();
+    this.lanternsGroup.name = 'SowonjeongLanternsGroup';
+    this.lanternsGroup.userData.dynamic = true;
+    group.add(this.lanternsGroup);
+
+    this.rebuildLanterns([], INITIAL_WISHES, null, []);
 
     parent.add(group);
     return group;
@@ -305,8 +328,7 @@ export class WishGardenBuilder {
 
     // 7. 소원정 내부 따뜻한 분위기는 연등 자체 발광(emissive) 및 반딧불이로 표현 (PointLight 절감)
 
-    // 8. 소원정 내부·처마 소원 연등 12기 매달기
-    const colorKeys = Object.keys(LANTERN_COLORS);
+    // 8. 소원정 내부·모서리 연등 슬롯 등록 (동적 rebuildLanterns에서 생성)
     const pavilionLanternCoords = [
       [-1.7, -1.7], [0, -1.7], [1.7, -1.7],
       [-1.7, 0],               [1.7, 0],
@@ -314,28 +336,145 @@ export class WishGardenBuilder {
       [-2.8, -2.8], [2.8, -2.8], [-2.8, 2.8], [2.8, 2.8]
     ];
     pavilionLanternCoords.forEach(([lx, lz], idx) => {
-      const colorKey = colorKeys[idx % colorKeys.length];
-      const wish = INITIAL_WISHES[idx % INITIAL_WISHES.length];
-      this.spawnGardenLantern(pg, {
-        x: lx,
-        y: colTop - 0.16,
-        z: lz,
-        worldBaseX: wg.cx + lx,
-        worldBaseZ: wg.cz + lz,
+      const len = Math.hypot(lx, lz) || 1;
+      this.pavilionSlots.push({
+        worldX: wg.cx + lx,
+        anchorY: colTop - 0.16,
+        worldZ: wg.cz + lz,
         cordLen: 0.42 + (idx % 3) * 0.14,
-        colorKey,
-        wish,
+        scale: idx >= 8 ? 1.12 : 0.96,
         phase: idx * 0.95,
-        scale: idx >= 8 ? 1.12 : 0.96
+        focusDir: new C_ENGINE.Vector3(-lx / len, 0, -lz / len),
+        focusDist: 2.15
       });
     });
 
     group.add(pg);
   }
 
+  /**
+   * 팔작지붕 처마 하부 서까래(소핏) 높이 계산 — 소원정 처마에 매달리는 연등 줄이 지붕 밑면에 빈틈없이 닿도록 정렬
+   */
+  getPavilionEaveSoffitY(localX, localZ) {
+    const baseY = this._pavilionColTop + 0.38;
+    const width = 9.8;
+    const depth = 8.6;
+    const ridgeHeight = 2.25;
+    const ridgeLength = 5.4;
+    const ridgeCurveLift = 0.16;
+    const cornerLiftRatio = 0.24;
+    const gableSplit = 0.44;
+    const halfW = width * 0.5;
+    const halfD = depth * 0.5;
+    const halfRidge = ridgeLength * 0.5;
+    const gableBaseX = halfRidge + (halfW - halfRidge) * 0.12;
+
+    const getMainSlopeY = (x, s) => {
+      const uRidge = Math.min(1.4, Math.abs(x) / halfRidge);
+      const topY = ridgeHeight + Math.pow(uRidge, 2.0) * ridgeCurveLift * (1 - s * 0.65);
+      const catenaryDrop = Math.pow(s, 0.76) * ridgeHeight;
+      const uEave = Math.min(1.2, Math.abs(x) / halfW);
+      const cornerLift =
+        Math.pow(uEave, 2.6) * Math.pow(s, 1.35) * (ridgeHeight * cornerLiftRatio);
+      return topY - catenaryDrop + cornerLift;
+    };
+
+    const absX = Math.abs(localX);
+    const absZ = Math.abs(localZ);
+    if (absX > gableBaseX && absX / halfW >= absZ / halfD) {
+      const t = Math.max(0, Math.min(1, (absX - gableBaseX) / (halfW - gableBaseX)));
+      const sEquiv = gableSplit + t * (1 - gableSplit);
+      const maxZAtT = halfD * sEquiv + Math.pow(t, 1.6) * (halfD * 0.065);
+      const absW = Math.min(1, absZ / Math.max(0.1, maxZAtT));
+      const centerDip = (1 - absW * absW) * t * 0.14;
+      return baseY + getMainSlopeY(absX, sEquiv) - centerDip - 0.14;
+    }
+
+    const s = Math.max(0, Math.min(1, absZ / halfD));
+    return baseY + getMainSlopeY(absX, s) - 0.14;
+  }
+
+  /**
+   * 소원정 4면 외곽 처마에 사용자 소원 연등을 걸 수 있는 24개 우선 슬롯 생성
+   * - 동측 정면(所願亭 현판 양옆) -> 남측 -> 북측 -> 서측 순으로 배정
+   */
+  initPavilionEaveSlots() {
+    const { cx, cz } = WISH_GARDEN_CONFIG;
+    const offsets = [-1.15, 1.15, -1.90, 1.90, -2.65, 2.65];
+    const sides = [
+      { axis: 'x', fixed: 3.95, focusDir: [1, 0, 0] },
+      { axis: 'z', fixed: -3.52, focusDir: [0, 0, -1] },
+      { axis: 'z', fixed: 3.52, focusDir: [0, 0, 1] },
+      { axis: 'x', fixed: -3.95, focusDir: [-1, 0, 0] }
+    ];
+
+    let idx = 0;
+    for (const side of sides) {
+      for (const off of offsets) {
+        const lx = side.axis === 'x' ? side.fixed : off;
+        const lz = side.axis === 'z' ? side.fixed : off;
+        const soffitY = this.getPavilionEaveSoffitY(lx, lz);
+        const anchorY = soffitY + 0.04;
+        const scale = 1.04;
+        const targetCenterY = 2.12 + (idx % 3) * 0.08;
+        const cordLen = Math.max(0.28, anchorY - (targetCenterY + 0.25 * scale));
+        this.eaveSlots.push({
+          worldX: cx + lx,
+          anchorY,
+          worldZ: cz + lz,
+          cordLen,
+          scale,
+          phase: 4.5 + idx * 0.82,
+          focusDir: new C_ENGINE.Vector3(side.focusDir[0], 0, side.focusDir[2]),
+          focusDist: 2.25
+        });
+        idx += 1;
+      }
+    }
+  }
+
+  createOverflowEaveSlot(overflowIdx, totalOverflow) {
+    const { cx, cz } = WISH_GARDEN_CONFIG;
+    const sideIdx = overflowIdx % 4;
+    const perSide = Math.max(1, Math.ceil(totalOverflow / 4));
+    const rankInSide = Math.floor(overflowIdx / 4);
+    const halfCount = Math.max(1, Math.ceil(perSide / 2));
+    const isNeg = rankInSide % 2 === 0;
+    const subIdx = Math.floor(rankInSide / 2);
+    const t = halfCount <= 1 ? 0.5 : subIdx / (halfCount - 1);
+    const mag = 0.95 + t * 2.1;
+    const off = isNeg ? -mag : mag;
+
+    const specs = [
+      { axis: 'x', fixed: 4.35, focusDir: [1, 0, 0] },
+      { axis: 'z', fixed: -3.92, focusDir: [0, 0, -1] },
+      { axis: 'z', fixed: 3.92, focusDir: [0, 0, 1] },
+      { axis: 'x', fixed: -4.35, focusDir: [-1, 0, 0] }
+    ];
+    const side = specs[sideIdx];
+    const lx = side.axis === 'x' ? side.fixed : off;
+    const lz = side.axis === 'z' ? side.fixed : off;
+    const soffitY = this.getPavilionEaveSoffitY(lx, lz);
+    const anchorY = soffitY + 0.04;
+    const scale = 0.96;
+    const targetCenterY = 2.02 + (overflowIdx % 3) * 0.08;
+    const cordLen = Math.max(0.24, anchorY - (targetCenterY + 0.25 * scale));
+
+    return {
+      worldX: cx + lx,
+      anchorY,
+      worldZ: cz + lz,
+      cordLen,
+      scale,
+      phase: 24 + overflowIdx * 0.77,
+      focusDir: new C_ENGINE.Vector3(side.focusDir[0], 0, side.focusDir[2]),
+      focusDist: 2.2
+    };
+  }
+
   buildLanternPergolaArches(group) {
     const m = this.materials;
-    const colorKeys = Object.keys(LANTERN_COLORS);
+    const { cx, cz } = WISH_GARDEN_CONFIG;
 
     WISH_GARDEN_CONFIG.arches.forEach((arch, aIdx) => {
       const ag = new C_ENGINE.Group();
@@ -391,25 +530,26 @@ export class WishGardenBuilder {
         { pos: [0, pillarH + 0.48, 0], tone: 0.72 }
       );
 
-      // 아치 아래 5개 소원 연등 걸기
+      // 아치 아래 5개 소원 연등 슬롯 등록
+      const outDx = arch.x - cx;
+      const outDz = arch.z - cz;
+      const outLen = Math.hypot(outDx, outDz) || 1;
+      const archFocusDir = new C_ENGINE.Vector3(outDx / outLen, 0, outDz / outLen);
+
       for (let i = 0; i < 5; i++) {
         const lx = -1.0 + i * 0.5;
         const globalIdx = 12 + aIdx * 5 + i;
-        const colorKey = colorKeys[globalIdx % colorKeys.length];
-        const wish = INITIAL_WISHES[globalIdx % INITIAL_WISHES.length];
         const cosY = Math.cos(arch.yaw);
         const sinY = Math.sin(arch.yaw);
-        this.spawnGardenLantern(ag, {
-          x: lx,
-          y: pillarH + 0.02,
-          z: 0,
-          worldBaseX: arch.x + lx * cosY,
-          worldBaseZ: arch.z - lx * sinY,
+        this.archSlots.push({
+          worldX: arch.x + lx * cosY,
+          anchorY: -0.78 + pillarH + 0.02,
+          worldZ: arch.z - lx * sinY,
           cordLen: 0.34 + (i % 2) * 0.16,
-          colorKey,
-          wish,
+          scale: i === 2 ? 1.08 : 0.92,
           phase: globalIdx * 0.75,
-          scale: i === 2 ? 1.08 : 0.92
+          focusDir: archFocusDir,
+          focusDist: 2.35
         });
       }
 
@@ -419,15 +559,14 @@ export class WishGardenBuilder {
 
   buildCatenaryLanternGarlands(group) {
     const { cx, cz } = WISH_GARDEN_CONFIG;
-    const colorKeys = Object.keys(LANTERN_COLORS);
     const ropeMat = this.materials.matDarkTimber;
 
     // 소원정 4면 처마 끝과 사방 등가 아치를 잇는 우아한 현수선(Catenary) 연등줄 4선
     const spans = [
-      { p0: [cx + 3.2, 2.55, cz], p1: [cx + 6.7, 2.38, cz] },
-      { p0: [cx - 3.2, 2.55, cz], p1: [cx - 6.7, 2.38, cz] },
-      { p0: [cx, 2.55, cz + 3.2], p1: [cx, 2.38, cz + 6.3] },
-      { p0: [cx, 2.55, cz - 3.2], p1: [cx, 2.38, cz - 6.3] }
+      { p0: [cx + 3.2, 2.55, cz], p1: [cx + 6.7, 2.38, cz], focusDir: [0, 0, 1] },
+      { p0: [cx - 3.2, 2.55, cz], p1: [cx - 6.7, 2.38, cz], focusDir: [0, 0, 1] },
+      { p0: [cx, 2.55, cz + 3.2], p1: [cx, 2.38, cz + 6.3], focusDir: [1, 0, 0] },
+      { p0: [cx, 2.55, cz - 3.2], p1: [cx, 2.38, cz - 6.3], focusDir: [1, 0, 0] }
     ];
 
     spans.forEach((sp, sIdx) => {
@@ -441,23 +580,20 @@ export class WishGardenBuilder {
       const ropeMesh = new C_ENGINE.Mesh(ropeGeo, ropeMat);
       group.add(ropeMesh);
 
-      // 각 등줄마다 3개의 다층 한지 연등 매달기
+      // 각 등줄마다 3개의 다층 한지 연등 슬롯 등록
+      const focusDir = new C_ENGINE.Vector3(sp.focusDir[0], 0, sp.focusDir[2]);
       for (const t of [0.28, 0.5, 0.72]) {
         const pt = curve.getPoint(t);
         const idx = 32 + sIdx * 3 + Math.round(t * 4);
-        const colorKey = colorKeys[idx % colorKeys.length];
-        const wish = INITIAL_WISHES[idx % INITIAL_WISHES.length];
-        this.spawnGardenLantern(group, {
-          x: pt.x,
-          y: pt.y,
-          z: pt.z,
-          worldBaseX: pt.x,
-          worldBaseZ: pt.z,
+        this.garlandSlots.push({
+          worldX: pt.x,
+          anchorY: pt.y,
+          worldZ: pt.z,
           cordLen: 0.22 + (t === 0.5 ? 0.12 : 0),
-          colorKey,
-          wish,
+          scale: t === 0.5 ? 0.95 : 0.82,
           phase: idx * 0.85,
-          scale: t === 0.5 ? 0.95 : 0.82
+          focusDir,
+          focusDist: 2.35
         });
       }
     });
@@ -622,6 +758,105 @@ export class WishGardenBuilder {
     group.add(this.fireflyInst);
   }
 
+  /**
+   * 소원정 처마·내부·등줄·아치의 모든 3D 소원 연등을 최신 소원 목록에 맞춰 재구성합니다.
+   * - 사용자 소원정 연등(space === 'sowonjeong')은 소원정 4면 외곽 처마(24석) -> 내부 시렁(12석) -> 현수선(12석) -> 아치(20석) -> 외곽 추가 처마 순으로 즉시 매달립니다.
+   * - 사용자 연등이 차지하지 않은 내부·등줄·아치 슬롯은 은은한 정원 기본 연등으로 채워 야경 분위기를 유지합니다.
+   */
+  rebuildLanterns(
+    sowonWishes = [],
+    ambientWishes = [],
+    activeWishId = null,
+    myWishIds = [],
+    sharedAssets = null
+  ) {
+    if (!this.lanternsGroup) return [];
+
+    while (this.lanternsGroup.children.length > 0) {
+      this.lanternsGroup.remove(this.lanternsGroup.children[0]);
+    }
+    for (const geo of this._disposableGeos) {
+      geo.dispose?.();
+    }
+    for (const mat of this._disposableMats) {
+      mat.dispose?.();
+    }
+    this._disposableGeos = [];
+    this._disposableMats = [];
+    this.swayingLanterns = [];
+    this.interactiveEntries = [];
+
+    const myIdSet = new Set(myWishIds || []);
+    const colorKeys = Object.keys(LANTERN_COLORS);
+    const ambientPool =
+      Array.isArray(ambientWishes) && ambientWishes.length > 0 ? ambientWishes : INITIAL_WISHES;
+
+    const ambientSlots = [...this.pavilionSlots, ...this.garlandSlots, ...this.archSlots];
+    const baseUserSlots = [...this.eaveSlots, ...ambientSlots];
+    const userList = Array.isArray(sowonWishes) ? sowonWishes : [];
+
+    // 1. 사용자 소원정 연등 배치 (소원정 4면 외곽 처마 우선)
+    const overflowCount = Math.max(0, userList.length - baseUserSlots.length);
+    userList.forEach((wish, idx) => {
+      const slot =
+        idx < baseUserSlots.length
+          ? baseUserSlots[idx]
+          : this.createOverflowEaveSlot(idx - baseUserSlots.length, overflowCount);
+      const colorKey = wish.color && LANTERN_COLORS[wish.color] ? wish.color : colorKeys[idx % colorKeys.length];
+      this.spawnGardenLantern(this.lanternsGroup, {
+        slot,
+        colorKey,
+        wish,
+        isSelected: wish.id === activeWishId,
+        isMine: myIdSet.has(wish.id),
+        isUserWish: true,
+        sharedAssets
+      });
+    });
+
+    // 2. 사용자 연등이 아직 차지하지 않은 내부 시렁·현수선·아치 슬롯은 기본 정원 연등으로 유지
+    const consumedAmbientCount = Math.max(0, userList.length - this.eaveSlots.length);
+    for (let i = consumedAmbientCount; i < ambientSlots.length; i++) {
+      const slot = ambientSlots[i];
+      const wish = ambientPool[i % ambientPool.length];
+      if (!wish) continue;
+      const colorKey = colorKeys[i % colorKeys.length];
+      this.spawnGardenLantern(this.lanternsGroup, {
+        slot,
+        colorKey,
+        wish,
+        isSelected: false,
+        isMine: false,
+        isUserWish: false,
+        sharedAssets
+      });
+    }
+
+    return this.interactiveEntries;
+  }
+
+  getLanternInfo(wishId) {
+    if (!wishId) return null;
+    const userMatch = this.swayingLanterns.find((l) => l.isUserWish && l.wishId === wishId);
+    const found = userMatch || this.swayingLanterns.find((l) => l.wishId === wishId);
+    if (!found) return null;
+    return {
+      worldPos: found.worldPos,
+      focusDir: found.focusDir,
+      focusDist: found.focusDist,
+      isSowonjeong: true,
+      isUserWish: found.isUserWish
+    };
+  }
+
+  setActiveLantern(activeWishId) {
+    for (const l of this.swayingLanterns) {
+      if (!l.isUserWish || !l.bodyMesh?.material) continue;
+      l.bodyMesh.material.emissiveIntensity =
+        l.wishId === activeWishId ? 0.62 : l.isMine ? 0.50 : 0.44;
+    }
+  }
+
   getSharedLanternBodyMat(colorKey) {
     if (!this._lanternBodyMats[colorKey]) {
       const pal = LANTERN_COLORS[colorKey] || LANTERN_COLORS.amber;
@@ -631,44 +866,87 @@ export class WishGardenBuilder {
         map: lanternTex,
         emissive: new C_ENGINE.Color(pal.hex),
         emissiveMap: lanternTex,
-        emissiveIntensity: 0.42,
+        emissiveIntensity: 0.40,
         roughness: 0.6
       });
     }
     return this._lanternBodyMats[colorKey];
   }
 
+  getSharedHitGeo() {
+    if (!this._hitGeo) {
+      this._hitGeo = new C_ENGINE.SphereGeometry(0.54, 8, 8);
+    }
+    return this._hitGeo;
+  }
+
+  getSharedHitMat() {
+    if (!this._hitMat) {
+      this._hitMat = new C_ENGINE.MeshBasicMaterial({ visible: false });
+    }
+    return this._hitMat;
+  }
+
   spawnGardenLantern(
     parent,
-    { x, y, z, worldBaseX, worldBaseZ, cordLen, colorKey, wish, phase, scale = 1.0 }
+    { slot, colorKey, wish, isSelected = false, isMine = false, isUserWish = false, sharedAssets = null }
   ) {
+    const { worldX, anchorY, worldZ, cordLen, scale = 1.0, phase = 0, focusDir, focusDist = 2.25 } = slot;
     const pivot = new C_ENGINE.Group();
-    pivot.position.set(x, y, z);
+    pivot.position.set(worldX, anchorY, worldZ);
     pivot.userData.dynamic = true;
 
-    const cord = new C_ENGINE.Mesh(
-      new C_ENGINE.CylinderGeometry(0.008, 0.008, cordLen, 6),
-      this.materials.matBronze
-    );
+    const cordGeo = new C_ENGINE.CylinderGeometry(0.008, 0.008, cordLen, 6);
+    this._disposableGeos.push(cordGeo);
+    const cord = new C_ENGINE.Mesh(cordGeo, this.materials.matBronze);
     cord.position.y = -cordLen * 0.5;
     pivot.add(cord);
 
     const centerY = -cordLen - 0.25 * scale;
     const bodyGeo = this.getSharedLanternBodyGeo();
-    const bodyMat = this.getSharedLanternBodyMat(colorKey);
 
+    let bodyMat;
+    if (isUserWish) {
+      const pal = LANTERN_COLORS[colorKey] || LANTERN_COLORS.amber;
+      const lanternTex =
+        this.materials.lanternTextures[colorKey] || this.materials.lanternTextures.amber;
+      bodyMat = new C_ENGINE.MeshStandardMaterial({
+        map: lanternTex,
+        emissive: new C_ENGINE.Color(pal.hex),
+        emissiveMap: lanternTex,
+        emissiveIntensity: isSelected ? 0.62 : isMine ? 0.50 : 0.44,
+        roughness: 0.58
+      });
+      this._disposableMats.push(bodyMat);
+    } else {
+      bodyMat = this.getSharedLanternBodyMat(colorKey);
+    }
+
+    const worldPos = new C_ENGINE.Vector3(worldX, anchorY + centerY, worldZ);
     const userData = {
       type: 'lantern',
       wishId: wish.id,
       wish,
-      worldPos: new C_ENGINE.Vector3(worldBaseX, y + centerY, worldBaseZ)
+      isMine: Boolean(isMine && isUserWish),
+      isSowonjeong: true,
+      isUserWish: Boolean(isUserWish),
+      worldPos,
+      focusDir,
+      focusDist
     };
 
     const bodyMesh = new C_ENGINE.Mesh(bodyGeo, bodyMat);
     bodyMesh.position.y = centerY;
     bodyMesh.scale.setScalar(scale);
+    bodyMesh.castShadow = Boolean(isUserWish);
     bodyMesh.userData = userData;
     pivot.add(bodyMesh);
+
+    const hitMesh = new C_ENGINE.Mesh(this.getSharedHitGeo(), this.getSharedHitMat());
+    hitMesh.position.y = centerY - 0.08 * scale;
+    hitMesh.scale.setScalar(scale);
+    hitMesh.userData = userData;
+    pivot.add(hitMesh);
 
     const capGeo = this.getSharedCapGeo();
     const capMat = this.getSharedCapMat();
@@ -687,15 +965,43 @@ export class WishGardenBuilder {
     tagMesh.userData = userData;
     pivot.add(tagMesh);
 
+    let halo = null;
+    let star = null;
+    let starBaseY = 0;
+    if (isMine && isUserWish && sharedAssets?.haloGeo && sharedAssets?.haloMat && sharedAssets?.starMat) {
+      halo = new C_ENGINE.Mesh(sharedAssets.haloGeo, sharedAssets.haloMat);
+      halo.position.y = centerY;
+      halo.scale.setScalar(scale * 0.92);
+      halo.renderOrder = 2;
+      pivot.add(halo);
+
+      star = new C_ENGINE.Sprite(sharedAssets.starMat);
+      starBaseY = centerY + 0.56 * scale;
+      star.position.set(0.24 * scale, starBaseY, 0);
+      star.scale.set(0.32 * scale, 0.32 * scale, 1);
+      star.renderOrder = 3;
+      pivot.add(star);
+    }
+
     parent.add(pivot);
 
     this.swayingLanterns.push({
       pivot,
+      bodyMesh,
       tagMesh,
+      halo,
+      star,
+      starBaseY,
+      isMine: Boolean(isMine && isUserWish),
+      isUserWish: Boolean(isUserWish),
+      wishId: wish.id,
+      worldPos,
+      focusDir,
+      focusDist,
       phase,
       speed: 1.05 + (Math.floor(phase * 10) % 3) * 0.22
     });
-    this.interactiveEntries.push(bodyMesh, tagMesh);
+    this.interactiveEntries.push(bodyMesh, hitMesh, tagMesh);
   }
 
   getSharedLanternBodyGeo() {
@@ -747,12 +1053,18 @@ export class WishGardenBuilder {
     return TextureFactory.createSimplePlaqueTexture(text);
   }
 
-  update(elapsed, _dt) {
+  update(elapsed, _dt, cameraPos = null) {
     for (const l of this.swayingLanterns) {
       l.pivot.rotation.z = Math.sin(elapsed * l.speed + l.phase) * 0.05;
       l.pivot.rotation.x = Math.cos(elapsed * l.speed * 0.8 + l.phase) * 0.03;
       l.tagMesh.rotation.z = Math.sin(elapsed * 2.2 + l.phase) * 0.14;
       l.tagMesh.rotation.y = Math.cos(elapsed * 1.6 + l.phase) * 0.22;
+      if (l.halo && cameraPos) {
+        l.halo.lookAt(cameraPos);
+      }
+      if (l.star) {
+        l.star.position.y = l.starBaseY + Math.sin(elapsed * 2.0 + l.phase) * 0.045;
+      }
     }
 
     if (this.fireflyInst) {

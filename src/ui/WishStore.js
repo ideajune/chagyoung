@@ -26,11 +26,19 @@ function sanitizeTempleTerms(str) {
     .replace(/소백산/g, '운해 능선');
 }
 
+export function normalizeWishSpace(space) {
+  return space === 'sowonjeong' ? 'sowonjeong' : 'cheongpungsa';
+}
+
+function isSupportedWishSpace(space) {
+  return !space || space === 'cheongpungsa' || space === 'buseoksa' || space === 'sowonjeong';
+}
+
 function sanitizeWishItem(wish) {
   if (!wish || typeof wish !== 'object') return wish;
   return {
     ...wish,
-    space: 'cheongpungsa',
+    space: normalizeWishSpace(wish.space),
     author: sanitizeTempleTerms(wish.author),
     tag: sanitizeTempleTerms(wish.tag),
     text: sanitizeTempleTerms(wish.text)
@@ -168,9 +176,7 @@ export class WishStore {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          const filtered = parsed.filter(
-            (w) => !w.space || w.space === 'cheongpungsa' || w.space === 'buseoksa'
-          );
+          const filtered = parsed.filter((w) => isSupportedWishSpace(w?.space));
           if (filtered.length > 0) {
             const seedMap = new Map(INITIAL_WISHES.map((s) => [s.id, s]));
             let updatedAny = false;
@@ -266,9 +272,12 @@ export class WishStore {
   }
 
   getWishes() {
-    return this.wishes.filter(
-      (w) => !w.space || w.space === 'cheongpungsa' || w.space === 'buseoksa'
-    );
+    return this.wishes.filter((w) => isSupportedWishSpace(w?.space));
+  }
+
+  getWishesBySpace(space) {
+    const target = normalizeWishSpace(space);
+    return this.getWishes().filter((w) => normalizeWishSpace(w.space) === target);
   }
 
   getWishById(wishId) {
@@ -279,7 +288,7 @@ export class WishStore {
     return this.likedWishIds.has(wishId);
   }
 
-  addWish({ color, author, tag, text }) {
+  addWish({ space, color, author, tag, text }) {
     const now = new Date();
     const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(
       now.getDate()
@@ -287,7 +296,7 @@ export class WishStore {
 
     const newWish = {
       id: `wish-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      space: 'cheongpungsa',
+      space: normalizeWishSpace(space),
       color: color || 'amber',
       author: String(author || '산사 나그네').trim() || '산사 나그네',
       tag: tag || '마음 평안',

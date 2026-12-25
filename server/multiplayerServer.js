@@ -661,7 +661,7 @@ function handleClientMessage(session, msg) {
 
       const sanitized = {
         id: String(w.id || `wish-${Date.now()}`).slice(0, 48),
-        space: 'cheongpungsa',
+        space: w.space === 'sowonjeong' ? 'sowonjeong' : 'cheongpungsa',
         color: ['amber', 'lotus', 'jade', 'moon'].includes(w.color) ? w.color : 'amber',
         author: String(w.author || '산사 나그네').slice(0, 18),
         tag: String(w.tag || '마음 평안').slice(0, 18),

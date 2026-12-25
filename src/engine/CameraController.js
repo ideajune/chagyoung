@@ -78,7 +78,7 @@ export class CameraController {
     this.targetZoomOffset = 0;
   }
 
-  focusOnLantern(worldPos) {
+  focusOnLantern(worldPos, options = null) {
     if (!worldPos) return;
     this.mode = 'lanternFocus';
     this.yawOffset = 0;
@@ -90,6 +90,22 @@ export class CameraController {
 
     const aspect = this.sceneManager.width / Math.max(1, this.sceneManager.height);
     const mobileOffset = aspect < 0.85 ? 1.25 : 0;
+
+    if (options?.focusDir) {
+      const dir = options.focusDir;
+      const dist = (options.focusDist || 2.25) + (aspect < 0.85 ? 0.2 : 0);
+      this.focusTargetPos.set(
+        worldPos.x + dir.x * dist,
+        worldPos.y - 0.24,
+        worldPos.z + dir.z * dist
+      );
+      this.focusTargetLook.set(
+        worldPos.x - dir.x * 1.4,
+        worldPos.y - 0.04,
+        worldPos.z - dir.z * 1.4
+      );
+      return;
+    }
 
     this.focusTargetPos.set(
       worldPos.x * 0.96,
@@ -467,12 +483,19 @@ export class CameraController {
       desiredCamY += (2.98 - desiredCamY) * anyangEaveWeight;
     }
 
-    // 3) 마당·기단·외곽 산자락 지형 바닥 최소 안전 고도 보장
+    // 3) 마당·기단·동서쪽 정원/연화지·외곽 산자락 지형 바닥 최소 안전 고도 보장
     let floorY = -0.82;
     if (desiredCamZ < -25.0) {
       floorY = -0.82 - Math.min(5.2, (-25.0 - desiredCamZ) * 0.2);
     } else {
-      const sideDist = Math.max(0, Math.abs(desiredCamX) - 22.0);
+      const wingBlend =
+        desiredCamZ >= -16.5 && desiredCamZ <= 8.5
+          ? 1.0
+          : desiredCamZ < -16.5
+            ? Math.max(0, 1 - (-16.5 - desiredCamZ) / 5.0)
+            : Math.max(0, 1 - (desiredCamZ - 8.5) / 6.0);
+      const flatHalfX = 22.0 + wingBlend * 18.5;
+      const sideDist = Math.max(0, Math.abs(desiredCamX) - flatHalfX);
       floorY = -0.82 + Math.min(7.5, Math.pow(sideDist * 0.075, 1.35) * 4.4);
     }
     if (
