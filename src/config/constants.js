@@ -40,7 +40,7 @@ export const INITIAL_WISHES = [
     author: '청풍산 나그네',
     tag: '마음 평안',
     text: '청풍사 고요한 마당에서 바라본 아득한 운해 능선처럼, 흔들리는 마음도 묵묵히 제자리를 찾기를 바랍니다.',
-    date: '2026.10.29',
+    date: '2026.12.15',
     hapjang: 64,
     slot: 0
   },
@@ -51,7 +51,7 @@ export const INITIAL_WISHES = [
     author: '가을 순례자',
     tag: '가족 건강',
     text: '부모님의 걸음이 오래도록 가벼우시길, 다가오는 겨울에도 따뜻한 온기가 집안에 머물기를 발원합니다.',
-    date: '2026.10.30',
+    date: '2026.12.15',
     hapjang: 91,
     slot: 1
   },
@@ -62,7 +62,7 @@ export const INITIAL_WISHES = [
     author: '새벽별',
     tag: '소망 성취',
     text: '오랜 시간 준비해 온 작은 씨앗이 조급함 없이 단단한 뿌리를 내리고 꽃피울 수 있기를.',
-    date: '2026.10.31',
+    date: '2026.12.16',
     hapjang: 53,
     slot: 2
   },
@@ -73,7 +73,7 @@ export const INITIAL_WISHES = [
     author: '청산에 살어리',
     tag: '오늘의 감사',
     text: '청풍사 처마 끝 풍경 소리에 잠시 멈춰 숨을 고를 수 있는 오늘 하루의 여백에 깊이 감사합니다.',
-    date: '2026.11.01',
+    date: '2026.12.16',
     hapjang: 78,
     slot: 3
   },
@@ -84,7 +84,7 @@ export const INITIAL_WISHES = [
     author: '차경루 달빛',
     tag: '인연과 사랑',
     text: '차경루 처마 너머로 붉게 물드는 노을을 보며, 멀리 있는 소중한 이들의 안녕을 조용히 빌어봅니다.',
-    date: '2026.11.01',
+    date: '2026.12.17',
     hapjang: 112,
     slot: 4
   },
@@ -95,7 +95,7 @@ export const INITIAL_WISHES = [
     author: '풍경소리',
     tag: '마음 평안',
     text: '이곳을 스쳐 가는 모든 이들의 어두운 밤길에 석등 같은 잔잔한 불빛 하나가 함께하길 합장합니다.',
-    date: '2026.11.02',
+    date: '2026.12.18',
     hapjang: 85,
     slot: 5
   },
@@ -106,7 +106,7 @@ export const INITIAL_WISHES = [
     author: '운해 위의 솔',
     tag: '가족 건강',
     text: '어머니의 무릎이 한결 편안해지시고, 아침마다 창가에 비치는 햇살처럼 웃음꽃이 피어나기를 기원합니다.',
-    date: '2026.11.03',
+    date: '2026.12.18',
     hapjang: 73,
     slot: 6
   },
@@ -117,7 +117,7 @@ export const INITIAL_WISHES = [
     author: '고운 발걸음',
     tag: '소망 성취',
     text: '새로운 길을 앞두고 두려움보다 설렘을 먼저 품을 수 있는 단단한 용기를 허락해 주소서.',
-    date: '2026.11.04',
+    date: '2026.12.19',
     hapjang: 59,
     slot: 7
   },
@@ -128,7 +128,7 @@ export const INITIAL_WISHES = [
     author: '청풍사 순례자',
     tag: '오늘의 감사',
     text: '비 온 뒤 더욱 맑아진 청풍사의 솔바람처럼, 지나간 아픔도 내일을 비추는 지혜가 되었음에 감사합니다.',
-    date: '2026.11.05',
+    date: '2026.12.20',
     hapjang: 94,
     slot: 8
   },
@@ -139,7 +139,7 @@ export const INITIAL_WISHES = [
     author: '봄을 기다리는 나무',
     tag: '인연과 사랑',
     text: '사랑하는 사람들과 마주 앉아 따뜻한 차 한 잔 나눌 수 있는 평범한 날들이 오래도록 이어지기를.',
-    date: '2026.11.06',
+    date: '2026.12.20',
     hapjang: 108,
     slot: 9
   },
@@ -150,7 +150,7 @@ export const INITIAL_WISHES = [
     author: '푸른 대숲',
     tag: '마음 평안',
     text: '바람이 불면 부는 대로 흔들리되 꺾이지 않는 대나무처럼 유연하고 고요한 마음을 배우고 갑니다.',
-    date: '2026.11.07',
+    date: '2026.12.21',
     hapjang: 67,
     slot: 10
   },
@@ -161,7 +161,7 @@ export const INITIAL_WISHES = [
     author: '별빛 산책자',
     tag: '소망 성취',
     text: '밤늦도록 불 밝히며 노력하는 모든 청춘들의 책상 위에 따뜻한 위로와 좋은 결실이 찾아오기를.',
-    date: '2026.11.08',
+    date: '2026.12.21',
     hapjang: 121,
     slot: 11
   },
@@ -172,7 +172,7 @@ export const INITIAL_WISHES = [
     author: '가을 햇살',
     tag: '가족 건강',
     text: '멀리 타지에 있는 아이가 언제 어디서나 몸 건강히, 좋은 사람들과 함께 밝게 지내기를 발원합니다.',
-    date: '2026.11.09',
+    date: '2026.12.22',
     hapjang: 82,
     slot: 12
   },
@@ -183,7 +183,7 @@ export const INITIAL_WISHES = [
     author: '은은한 다향',
     tag: '오늘의 감사',
     text: '바쁜 일상 속에서도 차경루에 앉아 잠시 하늘과 구름바다를 올려다볼 수 있는 마음의 창을 갖게 해 주소서.',
-    date: '2026.11.10',
+    date: '2026.12.23',
     hapjang: 61,
     slot: 13
   },
@@ -194,7 +194,7 @@ export const INITIAL_WISHES = [
     author: '산사의 아침',
     tag: '인연과 사랑',
     text: '서로의 다름을 부드럽게 감싸 안으며 세월이 흐를수록 깊어지는 향기로운 동행이 되기를 소망합니다.',
-    date: '2026.11.12',
+    date: '2026.12.23',
     hapjang: 76,
     slot: 14
   },
@@ -205,7 +205,7 @@ export const INITIAL_WISHES = [
     author: '맑은 솔바람',
     tag: '마음 평안',
     text: '오늘 차경루의 등불을 바라보는 모든 분들의 가슴속에 청풍사의 너른 품 같은 평화가 가득 깃들기를.',
-    date: '2026.11.14',
+    date: '2026.12.24',
     hapjang: 99,
     slot: 15
   }

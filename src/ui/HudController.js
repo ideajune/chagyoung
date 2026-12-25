@@ -397,7 +397,7 @@ export class HudController {
     setElText('reader-tag', wish.tag || '소원 기원');
     setElText('reader-text', wish.text);
     setElText('reader-author', wish.author || '익명의 순례자');
-    setElText('reader-date', wish.date || '2026.11.03');
+    setElText('reader-date', wish.date || '2026.12.18');
     setElText('reader-hapjang-count', String(wish.hapjang));
 
     const hapjangBtn = document.getElementById('hapjang-btn');

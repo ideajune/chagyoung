@@ -176,9 +176,20 @@ export class WishStore {
             const refreshed = filtered.map((w) => {
               const seed = seedMap.get(w.id);
               if (seed) {
-                if (w.author !== seed.author || w.text !== seed.text || w.space !== 'cheongpungsa') {
+                if (
+                  w.author !== seed.author ||
+                  w.text !== seed.text ||
+                  w.date !== seed.date ||
+                  w.space !== 'cheongpungsa'
+                ) {
                   updatedAny = true;
-                  return { ...w, space: 'cheongpungsa', author: seed.author, text: seed.text };
+                  return {
+                    ...w,
+                    space: 'cheongpungsa',
+                    author: seed.author,
+                    text: seed.text,
+                    date: seed.date
+                  };
                 }
                 return w;
               }
