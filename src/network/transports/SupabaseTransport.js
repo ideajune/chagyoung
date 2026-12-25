@@ -65,20 +65,33 @@ export class SupabaseTransport {
   async loadWishesFromDb() {
     if (!this.supabase) return;
     try {
-      const { data, error } = await this.supabase
+      let { data, error } = await this.supabase
         .from('wishes')
-        .select('id, space, color, author, tag, text, date, hapjang')
+        .select('id, space, color, author, tag, text, date, hapjang, is_hidden')
+        .eq('is_hidden', false)
         // 최신 200개를 가져온 뒤 오래된 순으로 되돌려 처마에 시간순으로 걸리게 함
         // (오름차순 + limit 시 201번째 이후 새 소원이 영영 로드되지 않던 버그 수정)
         .order('created_at', { ascending: false })
         .limit(200);
 
+      // 관리자 스키마 마이그레이션 전(is_hidden 열 없음) 하위 호환 폴백
+      if (error && /is_hidden/i.test(error.message || '')) {
+        const fallback = await this.supabase
+          .from('wishes')
+          .select('id, space, color, author, tag, text, date, hapjang')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        data = fallback.data;
+        error = fallback.error;
+      }
+
       if (error) {
         console.warn('[Supabase] 소원 연등 로드 생략(테이블 미생성 등):', error.message);
         return;
       }
-      if (Array.isArray(data) && data.length > 0) {
-        this.client.callbacks.onWishesSync?.(data.slice().reverse());
+      if (Array.isArray(data)) {
+        const visible = data.filter((item) => item && item.is_hidden !== true);
+        this.client.callbacks.onWishesSync?.(visible.slice().reverse(), { authoritative: true });
       }
     } catch (err) {
       console.warn('[Supabase] 소원 연등 로드 오류:', err);
@@ -87,15 +100,27 @@ export class SupabaseTransport {
 
   async fetchWishById(wishId) {
     if (!this.supabase || !wishId) return null;
-    const { data, error } = await this.supabase
+    let { data, error } = await this.supabase
       .from('wishes')
-      .select('id, space, color, author, tag, text, date, hapjang')
+      .select('id, space, color, author, tag, text, date, hapjang, is_hidden')
       .eq('id', wishId)
       .maybeSingle();
+
+    if (error && /is_hidden/i.test(error.message || '')) {
+      const fallback = await this.supabase
+        .from('wishes')
+        .select('id, space, color, author, tag, text, date, hapjang')
+        .eq('id', wishId)
+        .maybeSingle();
+      data = fallback.data;
+      error = fallback.error;
+    }
+
     if (error) {
       console.warn('[Supabase] 연등 단건 조회 실패:', error.message);
       return null;
     }
+    if (data?.is_hidden === true) return null;
     return data || null;
   }
 
@@ -287,6 +312,10 @@ export class SupabaseTransport {
           c.callbacks.onRemoteWishAdded?.(payload.wish);
         } else if (payload.kind === 'hapjang' && payload.wishId) {
           c.callbacks.onRemoteWishHapjang?.(payload.wishId, payload.hapjang);
+        } else if (payload.kind === 'update' && payload.wish) {
+          c.callbacks.onRemoteWishUpdated?.(payload.wish);
+        } else if (payload.kind === 'delete' && payload.wishId) {
+          c.callbacks.onRemoteWishRemoved?.(payload.wishId);
         }
       });
 

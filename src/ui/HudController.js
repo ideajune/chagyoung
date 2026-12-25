@@ -505,20 +505,51 @@ export class HudController {
     this.showToast('🏮 연등이 밝혀졌어요! "📌 나에게 저장 링크"를 카톡 나에게 보내 두면 다른 기기에서도 내 연등으로 인식돼요.');
   }
 
-  handleRemoteWishesSync(remoteWishes) {
-    if (this.wishStore.syncFromServer(remoteWishes)) {
+  handleRemoteWishesSync(remoteWishes, options = {}) {
+    if (this.wishStore.syncFromServer(remoteWishes, options)) {
+      if (this.activeWishId && !this.wishStore.getWishById(this.activeWishId)) {
+        this.closeWishReader();
+      }
       this.sync3DLanterns();
     }
     this.tryOpenDeepLinkWish();
   }
 
   handleRemoteWishAdded(wish) {
+    if (wish?.is_hidden === true) return;
     const added = this.wishStore.applyRemoteWishAdded(wish);
     if (!added) return;
     this.sync3DLanterns();
     if (this.tryOpenDeepLinkWish()) return;
     this.propsManager.spawnHapjangParticles3D(added.id);
     this.showToast(`🏮 '${added.author}'님이 차경루 처마에 새 소원 연등을 걸었습니다.`);
+  }
+
+  handleRemoteWishUpdated(wish) {
+    const result = this.wishStore.applyRemoteWishUpdated(wish);
+    if (!result.changed) return;
+    if (result.removed && this.activeWishId === wish?.id) {
+      this.closeWishReader();
+    }
+    this.sync3DLanterns();
+    if (!result.removed && result.wish && this.activeWishId === result.wish.id) {
+      const setElText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      setElText('reader-tag', result.wish.tag || '소원 기원');
+      setElText('reader-text', result.wish.text);
+      setElText('reader-author', result.wish.author || '익명의 순례자');
+      setElText('reader-hapjang-count', String(result.wish.hapjang));
+    }
+  }
+
+  handleRemoteWishRemoved(wishId) {
+    if (!this.wishStore.removeWish(wishId)) return;
+    if (this.activeWishId === wishId) {
+      this.closeWishReader();
+    }
+    this.sync3DLanterns();
   }
 
   handleRemoteWishHapjang(wishId, hapjangCount) {

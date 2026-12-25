@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#07090D" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <title>The Forestay — 청풍명월 관리자</title>
+  <link rel="stylesheet" href="/admin.css?v=20261225-admin1" />
+</head>
+<body>
+  <!-- 1. 초기 로딩 상태 -->
+  <div class="admin-boot-screen" id="admin-boot-screen" role="status" aria-live="polite">
+    <div class="boot-orb" aria-hidden="true"></div>
+    <p class="boot-eyebrow">THE FORESTAY · ADMIN</p>
+    <p class="boot-text" id="boot-status-text">관리자 세션을 확인하는 중...</p>
+  </div>
+
+  <!-- 2. 로그인 화면 -->
+  <main class="auth-stage" id="auth-stage" hidden>
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="auth-brand">
+        <div class="brand-emblem" aria-hidden="true"></div>
+        <div>
+          <p class="brand-eyebrow">THE FORESTAY · 淸風明月</p>
+          <h1 class="brand-title" id="auth-title">산방 관리자 로그인</h1>
+        </div>
+      </div>
+
+      <p class="auth-desc">
+        Supabase 관리자 계정으로 로그인하면 소원 연등 검수·숨김·삭제와 실시간 산방 현황을 관리할 수 있습니다.
+      </p>
+
+      <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
+
+      <form class="auth-form" id="admin-login-form" autocomplete="on">
+        <div class="field-group">
+          <label class="field-label" for="admin-email">관리자 이메일</label>
+          <input
+            class="field-input"
+            id="admin-email"
+            name="email"
+            type="email"
+            placeholder="admin@example.com"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="admin-password">비밀번호</label>
+          <div class="password-wrap">
+            <input
+              class="field-input"
+              id="admin-password"
+              name="password"
+              type="password"
+              placeholder="비밀번호를 입력하세요"
+              autocomplete="current-password"
+              required
+            />
+            <button
+              class="password-toggle-btn"
+              id="toggle-password-btn"
+              type="button"
+              aria-label="비밀번호 표시 전환"
+            >
+              표시
+            </button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-block" id="login-submit-btn" type="submit">
+          로그인하기
+        </button>
+      </form>
+
+      <!-- 권한 미등록 / 스키마 미적용 안내 영역 -->
+      <div class="setup-callout" id="auth-setup-callout" hidden>
+        <div class="setup-callout-head">
+          <strong id="auth-setup-title">Supabase 관리자 초기 설정이 필요합니다</strong>
+          <button class="btn btn-ghost btn-xs" id="auth-signout-btn" type="button">다른 계정으로 로그인</button>
+        </div>
+        <p class="setup-callout-desc" id="auth-setup-desc"></p>
+        <pre class="sql-code-box" id="auth-setup-sql"></pre>
+        <div class="setup-callout-actions">
+          <button class="btn btn-secondary btn-sm" id="copy-auth-sql-btn" type="button">📋 설정 SQL 복사</button>
+          <button class="btn btn-primary btn-sm" id="recheck-admin-btn" type="button">🔄 실행 완료 후 다시 확인</button>
+        </div>
+      </div>
+
+      <details class="auth-help-details">
+        <summary>처음 관리자 계정을 만드는 방법</summary>
+        <ol class="setup-steps">
+          <li>Supabase 대시보드 → <strong>SQL Editor</strong>에서 <code>supabase/admin_schema.sql</code> 실행</li>
+          <li><strong>Authentication → Users → Add user</strong>에서 관리자 이메일·비밀번호 생성 (<em>Auto Confirm User</em> 체크)</li>
+          <li>SQL Editor에서 <code>insert into public.admin_users (email) values ('본인이메일');</code> 실행 후 로그인</li>
+        </ol>
+      </details>
+
+      <div class="auth-footer">
+        <a class="back-site-link" href="/">← 청풍명월 차경루로 돌아가기</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- 3. 관리자 대시보드 쉘 -->
+  <div class="admin-shell" id="admin-shell" hidden>
+    <!-- 좌측 사이드바 -->
+    <aside class="admin-sidebar" aria-label="관리자 메뉴">
+      <div class="sidebar-brand">
+        <div class="brand-emblem brand-emblem-sm" aria-hidden="true"></div>
+        <div class="sidebar-brand-text">
+          <span class="brand-eyebrow">THE FORESTAY</span>
+          <strong>청풍명월 관리자</strong>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button class="nav-item active" type="button" data-tab="overview">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span>운영 요약</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="wishes">
+          <span class="nav-icon" aria-hidden="true">🏮</span>
+          <span>소원 연등 관리</span>
+          <span class="nav-badge" id="nav-wish-count">0</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="rooms">
+          <span class="nav-icon" aria-hidden="true">🌿</span>
+          <span>실시간 산방 현황</span>
+          <span class="nav-badge nav-badge-live" id="nav-live-count">0</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="settings">
+          <span class="nav-icon" aria-hidden="true">🛡️</span>
+          <span>설정 · SQL 가이드</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-account-box">
+          <span class="account-role-dot" aria-hidden="true"></span>
+          <div class="account-meta">
+            <span class="account-label">관리자 로그인</span>
+            <span class="account-email" id="sidebar-admin-email">-</span>
+          </div>
+        </div>
+        <div class="sidebar-footer-actions">
+          <a class="btn btn-ghost btn-sm btn-block" href="/" target="_blank" rel="noopener noreferrer">
+            산사 3D 보기 ↗
+          </a>
+          <button class="btn btn-outline-danger btn-sm btn-block" id="logout-btn" type="button">
+            로그아웃
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 우측 메인 컨텐츠 -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <h1 class="topbar-title" id="topbar-title">운영 요약</h1>
+          <span class="live-pill" id="topbar-live-pill">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="topbar-live-text">실시간 연동 중</span>
+          </span>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" id="global-refresh-btn" type="button">
+            🔄 새로고침
+          </button>
+          <button class="btn btn-primary btn-sm" id="topbar-new-wish-btn" type="button">
+            + 연등 등록
+          </button>
+          <a class="btn btn-ghost btn-sm mobile-only-link" href="/" target="_blank" rel="noopener noreferrer">
+            산사 ↗
+          </a>
+          <button class="btn btn-ghost btn-sm mobile-only-logout" id="mobile-logout-btn" type="button">
+            로그아웃
+          </button>
+        </div>
+      </header>
+
+      <!-- 모바일 탭 바 -->
+      <nav class="mobile-tabbar" id="mobile-tabbar" aria-label="모바일 관리자 탭">
+        <button class="mobile-tab active" type="button" data-tab="overview">📊 요약</button>
+        <button class="mobile-tab" type="button" data-tab="wishes">🏮 연등</button>
+        <button class="mobile-tab" type="button" data-tab="rooms">🌿 산방</button>
+        <button class="mobile-tab" type="button" data-tab="settings">🛡️ 설정</button>
+      </nav>
+
+      <div class="admin-content">
+        <!-- TAB 1: 운영 요약 -->
+        <section class="tab-panel active" id="panel-overview" data-panel="overview">
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">실시간 접속 나그네</span>
+                <span class="kpi-icon">🌿</span>
+              </div>
+              <div class="kpi-value" id="kpi-live-visitors">0명</div>
+              <p class="kpi-sub" id="kpi-live-rooms-sub">활성 산방 0곳 · 1~5산방 관찰 중</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">등록된 소원 연등 (DB)</span>
+                <span class="kpi-icon">🏮</span>
+              </div>
+              <div class="kpi-value" id="kpi-total-wishes">0개</div>
+              <p class="kpi-sub" id="kpi-wishes-sub">공개 0 · 숨김 0 · 오늘 +0</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">누적 합장 수</span>
+                <span class="kpi-icon">🙏</span>
+              </div>
+              <div class="kpi-value" id="kpi-total-hapjang">0회</div>
+              <p class="kpi-sub" id="kpi-hapjang-sub">연등당 평균 0.0회</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">최근 7일 신규 연등</span>
+                <span class="kpi-icon">✨</span>
+              </div>
+              <div class="kpi-value" id="kpi-week-wishes">0개</div>
+              <p class="kpi-sub" id="kpi-week-sub">기본 시드 연등 16개 별도</p>
+            </article>
+          </div>
+
+          <div class="overview-grid">
+            <article class="panel-card chart-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">최근 14일 소원 연등 추이</h2>
+                  <p class="card-subtitle">일별 신규 등록 연등 수 (한국 시간 기준)</p>
+                </div>
+                <span class="chip-muted" id="chart-14d-total">총 0건</span>
+              </div>
+              <div class="bar-chart-wrap" id="daily-trend-chart"></div>
+            </article>
+
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">갈래 · 빛깔 분포</h2>
+                  <p class="card-subtitle">DB 등록 연등 기준</p>
+                </div>
+              </div>
+              <div class="dist-section">
+                <h3 class="dist-title">소원 갈래</h3>
+                <div class="dist-list" id="tag-dist-list"></div>
+              </div>
+              <div class="dist-section">
+                <h3 class="dist-title">한지 빛깔</h3>
+                <div class="color-dist-grid" id="color-dist-grid"></div>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">최근 등록된 소원 연등</h2>
+                <p class="card-subtitle">최신 6건을 빠르게 확인하고 숨김·편집할 수 있습니다.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="goto-wishes-btn" type="button">
+                전체 관리 →
+              </button>
+            </div>
+            <div class="recent-wishes-list" id="recent-wishes-list"></div>
+          </article>
+        </section>
+
+        <!-- TAB 2: 소원 연등 관리 -->
+        <section class="tab-panel" id="panel-wishes" data-panel="wishes">
+          <article class="panel-card">
+            <div class="toolbar-row">
+              <div class="search-box">
+                <span class="search-icon" aria-hidden="true">🔍</span>
+                <input
+                  class="field-input search-input"
+                  id="wish-search-input"
+                  type="search"
+                  placeholder="소원 글귀, 작성자, 연등 ID 검색..."
+                />
+              </div>
+
+              <div class="filter-group">
+                <select class="field-select" id="filter-tag" aria-label="갈래 필터">
+                  <option value="all">전체 갈래</option>
+                  <option value="마음 평안">마음 평안</option>
+                  <option value="가족 건강">가족 건강</option>
+                  <option value="소망 성취">소망 성취</option>
+                  <option value="인연과 사랑">인연과 사랑</option>
+                  <option value="오늘의 감사">오늘의 감사</option>
+                </select>
+
+                <select class="field-select" id="filter-color" aria-label="빛깔 필터">
+                  <option value="all">전체 빛깔</option>
+                  <option value="amber">치자빛</option>
+                  <option value="lotus">연분홍</option>
+                  <option value="jade">옥빛</option>
+                  <option value="moon">달빛 한지</option>
+                </select>
+
+                <select class="field-select" id="filter-status" aria-label="상태 필터">
+                  <option value="all">전체 상태</option>
+                  <option value="visible">공개 중</option>
+                  <option value="hidden">숨김됨</option>
+                </select>
+
+                <select class="field-select" id="filter-sort" aria-label="정렬 기준">
+                  <option value="newest">최신순</option>
+                  <option value="oldest">오래된순</option>
+                  <option value="hapjang">합장 많은순</option>
+                </select>
+              </div>
+
+              <div class="toolbar-actions">
+                <button class="btn btn-secondary btn-sm" id="export-csv-btn" type="button">
+                  ⬇️ CSV
+                </button>
+                <button class="btn btn-primary btn-sm" id="wishes-new-btn" type="button">
+                  + 연등 등록
+                </button>
+              </div>
+            </div>
+
+            <!-- 일괄 작업 바 -->
+            <div class="bulk-bar" id="bulk-bar" hidden>
+              <span class="bulk-count" id="bulk-count-text">0건 선택됨</span>
+              <div class="bulk-actions">
+                <button class="btn btn-secondary btn-xs" id="bulk-hide-btn" type="button">🙈 선택 숨김</button>
+                <button class="btn btn-secondary btn-xs" id="bulk-show-btn" type="button">👁️ 선택 공개</button>
+                <button class="btn btn-danger btn-xs" id="bulk-delete-btn" type="button">🗑️ 선택 삭제</button>
+                <button class="btn btn-ghost btn-xs" id="bulk-clear-btn" type="button">선택 해제</button>
+              </div>
+            </div>
+
+            <div class="table-meta-bar">
+              <span id="wish-result-summary">총 0건</span>
+              <span class="table-meta-note">기본 시드 연등 16개(<code>cp-1~16</code>)는 코드에 내장되어 있으며, 여기에는 Supabase DB 연등이 표시됩니다.</span>
+            </div>
+
+            <div class="table-scroll">
+              <table class="wish-table" aria-label="소원 연등 목록">
+                <thead>
+                  <tr>
+                    <th class="col-check">
+                      <input type="checkbox" id="select-all-wishes" aria-label="현재 페이지 전체 선택" />
+                    </th>
+                    <th class="col-tag">빛깔 · 갈래</th>
+                    <th class="col-text">소원 글귀</th>
+                    <th class="col-author">작성자</th>
+                    <th class="col-hapjang">합장</th>
+                    <th class="col-date">등록일</th>
+                    <th class="col-status">상태</th>
+                    <th class="col-actions">관리</th>
+                  </tr>
+                </thead>
+                <tbody id="wish-table-body"></tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar" id="wish-pagination"></div>
+          </article>
+        </section>
+
+        <!-- TAB 3: 실시간 산방 현황 -->
+        <section class="tab-panel" id="panel-rooms" data-panel="rooms">
+          <div class="rooms-header-card panel-card">
+            <div class="rooms-summary-left">
+              <h2 class="card-title">실시간 산방 접속 현황 (관찰자 모드)</h2>
+              <p class="card-subtitle">
+                관리자는 Presence에 등록되지 않으므로 방문자 수나 3D 화면에 영향을 주지 않고 실시간으로 관찰합니다.
+              </p>
+            </div>
+            <div class="rooms-controls">
+              <label class="inline-select-label" for="room-range-select">관찰 범위</label>
+              <select class="field-select" id="room-range-select">
+                <option value="5" selected>제 1 ~ 5산방</option>
+                <option value="10">제 1 ~ 10산방</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" id="refresh-rooms-btn" type="button">
+                🔄 채널 재조회
+              </button>
+            </div>
+          </div>
+
+          <div class="rooms-grid" id="rooms-grid"></div>
+
+          <article class="panel-card" id="local-server-card" hidden>
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">로컬 WebSocket 서버 현황 (<code>/api/rooms</code>)</h2>
+                <p class="card-subtitle">로컬 <code>npm run dev</code> 서버가 감지되어 함께 표시합니다.</p>
+              </div>
+              <span class="chip-live" id="local-server-total">0명</span>
+            </div>
+            <div class="local-rooms-list" id="local-rooms-list"></div>
+          </article>
+        </section>
+
+        <!-- TAB 4: 설정 및 SQL 가이드 -->
+        <section class="tab-panel" id="panel-settings" data-panel="settings">
+          <div class="settings-grid">
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">관리자 인증 · 보안 상태</h2>
+                  <p class="card-subtitle">Supabase Auth + Postgres RLS 기반 보호</p>
+                </div>
+              </div>
+              <dl class="info-dl" id="settings-status-dl">
+                <div class="info-row">
+                  <dt>로그인 계정</dt>
+                  <dd id="settings-admin-email">-</dd>
+                </div>
+                <div class="info-row">
+                  <dt>Supabase 프로젝트</dt>
+                  <dd id="settings-supabase-host">-</dd>
+                </div>
+                <div class="info-row">
+                  <dt>관리자 권한 함수</dt>
+                  <dd id="settings-rls-status">-</dd>
+                </div>
+                <div class="info-row">
+                  <dt>방 정원 (SSOT)</dt>
+                  <dd id="settings-room-capacity">61명 (차경루 21석 + 실내 40석)</dd>
+                </div>
+                <div class="info-row">
+                  <dt>검색엔진 차단</dt>
+                  <dd><span class="status-pill is-visible">noindex, nofollow 적용됨</span></dd>
+                </div>
+              </dl>
+            </article>
+
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">후원 설정 (읽기 전용 확인)</h2>
+                  <p class="card-subtitle">변경은 <code>src/config/constants.js</code>에서 수정 후 배포합니다.</p>
+                </div>
+              </div>
+              <dl class="info-dl" id="settings-tea-dl"></dl>
+            </article>
+          </div>
+
+          <article class="panel-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Supabase 관리자 SQL (<code>supabase/admin_schema.sql</code>)</h2>
+                <p class="card-subtitle">새 관리자를 추가하거나 RLS 정책을 재적용할 때 사용하세요.</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="copy-settings-sql-btn" type="button">
+                📋 SQL 복사
+              </button>
+            </div>
+            <pre class="sql-code-box sql-code-tall" id="settings-sql-preview"></pre>
+          </article>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 연등 등록 / 수정 모달 -->
+  <div class="modal-backdrop" id="wish-editor-backdrop" role="dialog" aria-modal="true" aria-labelledby="wish-editor-title" hidden>
+    <div class="admin-modal">
+      <div class="modal-head">
+        <h2 class="modal-title" id="wish-editor-title">소원 연등 수정</h2>
+        <button class="modal-close-btn" id="close-wish-editor-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+
+      <form class="modal-form" id="wish-editor-form">
+        <input type="hidden" id="edit-wish-id" />
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="edit-wish-author">작성자</label>
+            <input class="field-input" id="edit-wish-author" type="text" maxlength="30" required />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="edit-wish-tag">소원 갈래</label>
+            <select class="field-select" id="edit-wish-tag">
+              <option value="마음 평안">마음 평안</option>
+              <option value="가족 건강">가족 건강</option>
+              <option value="소망 성취">소망 성취</option>
+              <option value="인연과 사랑">인연과 사랑</option>
+              <option value="오늘의 감사">오늘의 감사</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="edit-wish-color">한지 빛깔</label>
+            <select class="field-select" id="edit-wish-color">
+              <option value="amber">치자빛 (amber)</option>
+              <option value="lotus">연분홍 (lotus)</option>
+              <option value="jade">옥빛 (jade)</option>
+              <option value="moon">달빛 한지 (moon)</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="edit-wish-hapjang">합장 수</label>
+            <input class="field-input" id="edit-wish-hapjang" type="number" min="1" max="999999" value="1" required />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="label-row">
+            <label class="field-label" for="edit-wish-text">소원 글귀</label>
+            <span class="char-counter" id="edit-char-counter">0 / 200자</span>
+          </div>
+          <textarea
+            class="field-textarea"
+            id="edit-wish-text"
+            rows="4"
+            maxlength="200"
+            placeholder="소원 내용을 입력하세요..."
+            required
+          ></textarea>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="edit-wish-hidden" />
+          <span>비공개(숨김) 상태로 저장 — 일반 방문자 3D 화면에서 숨겨집니다.</span>
+        </label>
+
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="cancel-wish-editor-btn" type="button">취소</button>
+          <button class="btn btn-primary" id="save-wish-editor-btn" type="submit">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. 삭제 확인 모달 -->
+  <div class="modal-backdrop" id="confirm-delete-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title" hidden>
+    <div class="admin-modal admin-modal-sm">
+      <div class="modal-head">
+        <h2 class="modal-title" id="confirm-delete-title">연등 영구 삭제</h2>
+        <button class="modal-close-btn" id="close-confirm-delete-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <p class="confirm-desc" id="confirm-delete-desc">
+        선택한 소원 연등을 DB에서 영구 삭제합니다. 삭제 후에는 복구할 수 없습니다.
+      </p>
+      <div class="confirm-preview" id="confirm-delete-preview"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cancel-confirm-delete-btn" type="button">취소</button>
+        <button class="btn btn-danger" id="execute-delete-btn" type="button">영구 삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 토스트 배너 -->
+  <div class="admin-toast" id="admin-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/admin/adminApp.js?v=20261225-admin1"></script>
+</body>
+</html>

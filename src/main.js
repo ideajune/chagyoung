@@ -146,11 +146,17 @@ function bootstrapApp() {
       }
       wandererManager.handleRemoteAction(peerId, actionType, payload);
     },
-    onWishesSync: (remoteWishes) => {
-      hudController.handleRemoteWishesSync(remoteWishes);
+    onWishesSync: (remoteWishes, options) => {
+      hudController.handleRemoteWishesSync(remoteWishes, options);
     },
     onRemoteWishAdded: (wish) => {
       hudController.handleRemoteWishAdded(wish);
+    },
+    onRemoteWishUpdated: (wish) => {
+      hudController.handleRemoteWishUpdated(wish);
+    },
+    onRemoteWishRemoved: (wishId) => {
+      hudController.handleRemoteWishRemoved(wishId);
     },
     onRemoteWishHapjang: (wishId, hapjang) => {
       hudController.handleRemoteWishHapjang(wishId, hapjang);

@@ -13,8 +13,12 @@ create table if not exists public.wishes (
   text text not null check (char_length(text) between 1 and 200),
   date text not null,
   hapjang integer not null default 1 check (hapjang >= 1),
+  owner_hash text,
+  is_hidden boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- 참고: 관리자 페이지(/admin) 권한·숨김·수정·삭제 정책은 supabase/admin_schema.sql 을 함께 실행하세요.
 
 create index if not exists idx_wishes_created_at on public.wishes (created_at asc);
 

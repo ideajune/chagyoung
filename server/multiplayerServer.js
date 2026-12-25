@@ -708,7 +708,16 @@ function handleClientMessage(session, msg) {
 /* =========================================================================
    5. HTTP 정적 서빙 + /api/rooms 상태 조회 + /ws 업그레이드 서버
    ========================================================================= */
-const ALLOWED_STATIC_FILES = new Set(['/index.html', '/styles.css', '/청광사 내부 이미지.jpg']);
+const ALLOWED_STATIC_FILES = new Set([
+  '/index.html',
+  '/styles.css',
+  '/admin.html',
+  '/admin.css',
+  '/favicon.ico',
+  '/favicon.svg',
+  '/apple-touch-icon.png',
+  '/청광사 내부 이미지.jpg'
+]);
 const ALLOWED_STATIC_PREFIXES = ['/src/', '/assets/'];
 
 function isAllowedStaticPath(relPath) {
@@ -744,7 +753,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const relPath = pathname === '/' ? '/index.html' : pathname;
+  const relPath =
+    pathname === '/'
+      ? '/index.html'
+      : pathname === '/admin' || pathname === '/admin/'
+        ? '/admin.html'
+        : pathname;
+
+  if (relPath === '/admin.html') {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('X-Frame-Options', 'DENY');
+  }
   if (!isAllowedStaticPath(relPath)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');

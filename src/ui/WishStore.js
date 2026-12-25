@@ -42,6 +42,7 @@ export class WishStore {
     this.likedWishIds = this.loadLikedWishes();
     this.myWishIds = this.loadMyWishIds();
     this.myWishKeys = this.loadMyWishKeys();
+    this.recentLocalWishTimes = new Map();
   }
 
   /* ---------- 주인 열쇠 (로그인 없이 다른 기기에서도 내 연등 인식) ----------
@@ -279,11 +280,44 @@ export class WishStore {
     };
 
     this.wishes.push(newWish);
+    this.recentLocalWishTimes.set(newWish.id, Date.now());
     this.saveWishes();
     this.addMyWishId(newWish.id);
     const ownerKey = WishStore.createOwnerKey();
     if (ownerKey) this.setMyWishKey(newWish.id, ownerKey);
     return newWish;
+  }
+
+  removeWish(wishId) {
+    if (!wishId) return false;
+    const prevLen = this.wishes.length;
+    this.wishes = this.wishes.filter((w) => w.id !== wishId);
+    if (this.wishes.length === prevLen) return false;
+    this.recentLocalWishTimes.delete(wishId);
+    this.saveWishes();
+    return true;
+  }
+
+  applyRemoteWishUpdated(wish) {
+    if (!wish || typeof wish !== 'object' || !wish.id) return { changed: false, removed: false };
+    if (wish.is_hidden === true) {
+      const removed = this.removeWish(wish.id);
+      return { changed: removed, removed };
+    }
+
+    const cleaned = sanitizeWishItem({
+      ...wish,
+      hapjang: Math.max(1, Number(wish.hapjang) || 1)
+    });
+    const idx = this.wishes.findIndex((item) => item.id === cleaned.id);
+    if (idx >= 0) {
+      this.wishes[idx] = { ...this.wishes[idx], ...cleaned };
+      this.saveWishes();
+      return { changed: true, removed: false, wish: this.wishes[idx] };
+    }
+    this.wishes.push(cleaned);
+    this.saveWishes();
+    return { changed: true, removed: false, wish: cleaned };
   }
 
   incrementHapjang(wishId) {
@@ -297,13 +331,15 @@ export class WishStore {
     return wish;
   }
 
-  syncFromServer(remoteWishes) {
-    if (!Array.isArray(remoteWishes) || remoteWishes.length === 0) return false;
+  syncFromServer(remoteWishes, { authoritative = false } = {}) {
+    if (!Array.isArray(remoteWishes)) return false;
+    if (!authoritative && remoteWishes.length === 0) return false;
 
+    const visibleRemote = remoteWishes.filter((item) => item && item.id && item.is_hidden !== true);
     const mergedMap = new Map();
 
     // 원격 목록에 기본 소원(cp-*)이 없으면(Supabase 등) 로컬 기본 소원을 맨 앞에 유지
-    const remoteIds = new Set(remoteWishes.map((item) => item?.id));
+    const remoteIds = new Set(visibleRemote.map((item) => item.id));
     for (const localWish of this.wishes) {
       if (!localWish || !String(localWish.id).startsWith('cp-')) continue;
       if (!remoteIds.has(localWish.id)) {
@@ -311,12 +347,14 @@ export class WishStore {
       }
     }
 
-    for (const item of remoteWishes) {
-      if (!item || !item.id) continue;
+    for (const item of visibleRemote) {
       mergedMap.set(item.id, sanitizeWishItem({ ...item }));
     }
 
-    // 로컬에만 있던 사용자 작성 소원이 있다면 유실되지 않도록 병합
+    const now = Date.now();
+    // 로컬에만 있던 사용자 작성 소원 처리:
+    // - authoritative(Supabase DB 정본 응답)일 때는 방금(20초 이내) 작성 중인 내 연등만 보존하여
+    //   관리자가 삭제/숨김 처리한 연등이 localStorage 캐시에 잔존하지 않도록 함
     for (const localWish of this.wishes) {
       if (!localWish || !localWish.id) continue;
       if (mergedMap.has(localWish.id)) {
@@ -326,7 +364,14 @@ export class WishStore {
           Number(localWish.hapjang) || 1
         );
       } else if (!String(localWish.id).startsWith('cp-')) {
-        mergedMap.set(localWish.id, sanitizeWishItem({ ...localWish }));
+        if (!authoritative) {
+          mergedMap.set(localWish.id, sanitizeWishItem({ ...localWish }));
+        } else {
+          const addedAt = this.recentLocalWishTimes.get(localWish.id);
+          if (addedAt && now - addedAt < 20000) {
+            mergedMap.set(localWish.id, sanitizeWishItem({ ...localWish }));
+          }
+        }
       }
     }
 
