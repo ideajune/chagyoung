@@ -14,6 +14,7 @@ import { SanSaAudioEngine } from './audio/SanSaAudioEngine.js';
 import { WishStore } from './ui/WishStore.js';
 import { HudController } from './ui/HudController.js';
 import { MultiplayerClient } from './network/MultiplayerClient.js';
+import { analyticsTracker } from './network/AnalyticsTracker.js';
 
 function createLoadingOverlayController() {
   const overlayEl = document.getElementById('sansa-loading-overlay');
@@ -108,7 +109,10 @@ function bootstrapApp() {
   // 5. 플레이어 산사 나그네 및 원격 동시접속자(방당 최대 21명) 매니저 초기화
   const wandererManager = new WandererManager(sceneManager, cameraController, {
     onToast: (msg) => hudController.showToast(msg),
-    onPostureChange: (isMeditating) => hudController.updatePostureButton(isMeditating),
+    onPostureChange: (isMeditating) => {
+      hudController.updatePostureButton(isMeditating);
+      if (isMeditating) analyticsTracker.track('meditate');
+    },
     onBreathingToggle: (active) => hudController.toggleBreathingGuide(active)
   });
 
@@ -215,7 +219,10 @@ function bootstrapApp() {
         wandererManager.handleGroundClick(clientX, clientY);
       },
       onMoveKey: (key, pressed) => wandererManager.setMoveKey(key, pressed),
-      onGreet: () => wandererManager.triggerGreeting(),
+      onGreet: () => {
+        analyticsTracker.track('bow');
+        wandererManager.triggerGreeting();
+      },
       onTogglePosture: () => wandererManager.togglePosture(),
       onCyclePalette: () => wandererManager.cyclePalette(),
       onEscape: () => hudController.handleEscape(),
@@ -248,6 +255,7 @@ function bootstrapApp() {
       firstFrameRendered = true;
       loadingOverlay.finish();
       hudController.handleSceneReady();
+      analyticsTracker.trackVisit();
     }
   });
 

@@ -8,10 +8,23 @@ import { AdminService, buildAdminSetupSql } from './adminService.js';
 
 const TAB_TITLES = {
   overview: '운영 요약',
+  analytics: '통계',
   wishes: '소원 연등 관리',
   rooms: '실시간 산방 현황',
   settings: '설정 · SQL 가이드'
 };
+
+const ACTION_EVENT_LABELS = {
+  meditate: { label: '명상하기', icon: '🍵' },
+  bow: { label: '합장 인사', icon: '🙏' },
+  bell: { label: '풍경종 타종', icon: '🔔' },
+  wish_create: { label: '연등 달기', icon: '🏮' },
+  hapjang: { label: '연등 합장', icon: '✨' },
+  tea_open: { label: '후원 창 열람', icon: '👀' },
+  tea_click: { label: '후원 송금 클릭', icon: '💛' }
+};
+
+const WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
 
 const COLOR_LABELS = {
   amber: '치자빛',
@@ -98,6 +111,9 @@ class AdminApp {
       adminCheck: null,
       activeTab: 'overview',
       wishes: [],
+      events: [],
+      eventsTableReady: true,
+      statsRange: '30d',
       rooms: [],
       localRooms: null,
       roomRange: 5,
@@ -270,12 +286,15 @@ class AdminApp {
     if (refreshBtn) refreshBtn.disabled = true;
 
     try {
-      const [wishes, localRooms] = await Promise.all([
+      const [wishes, eventRes, localRooms] = await Promise.all([
         this.service.fetchAllWishes(),
+        this.service.fetchSiteEvents().catch(() => ({ events: [], tableReady: false })),
         this.service.fetchLocalServerRooms()
       ]);
 
       this.state.wishes = wishes;
+      this.state.events = eventRes?.events || [];
+      this.state.eventsTableReady = Boolean(eventRes?.tableReady);
       this.state.localRooms = localRooms;
 
       // 존재하지 않는 선택 ID 정리
@@ -286,7 +305,7 @@ class AdminApp {
 
       this.renderAll();
       if (!silent) {
-        this.showToast(`데이터를 불러왔습니다. (소원 연등 ${wishes.length}건)`);
+        this.showToast(`데이터를 불러왔습니다. (연등 ${wishes.length}건 · 이벤트 ${this.state.events.length}건)`);
       }
     } catch (err) {
       this.showToast(err?.message || '데이터를 불러오지 못했습니다.', { isError: true });
@@ -353,6 +372,7 @@ class AdminApp {
     const handleLogout = async () => {
       await this.service.signOut();
       this.state.wishes = [];
+      this.state.events = [];
       this.state.rooms = [];
       this.state.selectedIds.clear();
       await this.handleSession(null);
@@ -371,6 +391,23 @@ class AdminApp {
 
     document.getElementById('goto-wishes-btn')?.addEventListener('click', () => {
       this.switchTab('wishes');
+    });
+
+    // 통계 기간 선택 및 CSV 내보내기
+    document.querySelectorAll('#stats-period-picker .period-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const range = btn.dataset.range;
+        if (!range || range === this.state.statsRange) return;
+        this.state.statsRange = range;
+        document.querySelectorAll('#stats-period-picker .period-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.range === range);
+        });
+        this.renderAnalyticsPanel();
+      });
+    });
+
+    document.getElementById('export-stats-csv-btn')?.addEventListener('click', () => {
+      this.exportAnalyticsCsv();
     });
 
     // 새로고침 / 신규 등록
@@ -533,6 +570,7 @@ class AdminApp {
     });
 
     if (tab === 'overview') this.renderOverviewPanel();
+    if (tab === 'analytics') this.renderAnalyticsPanel();
     if (tab === 'wishes') this.renderWishesTable();
     if (tab === 'rooms') this.renderRoomsPanel();
   }
@@ -543,6 +581,7 @@ class AdminApp {
   renderAll() {
     this.renderLiveBadges();
     this.renderOverviewPanel();
+    this.renderAnalyticsPanel();
     this.renderWishesTable();
     this.renderRoomsPanel();
   }
@@ -1324,6 +1363,544 @@ class AdminApp {
     } else if (localCard) {
       localCard.hidden = true;
     }
+  }
+
+  /* =========================================================================
+     렌더링 — TAB: 통계 분석 (Analytics)
+     ========================================================================= */
+  getAnalyticsRangeDays() {
+    if (this.state.statsRange === '7d') return 7;
+    if (this.state.statsRange === '14d') return 14;
+    if (this.state.statsRange === '30d') return 30;
+    return null; // 'all'
+  }
+
+  getAnalyticsFilteredData() {
+    const days = this.getAnalyticsRangeDays();
+    let dayKeys = null;
+    let allowedDaySet = null;
+
+    if (days) {
+      dayKeys = getLastNDaysKeys(days);
+      allowedDaySet = new Set(dayKeys.map((d) => d.key));
+    }
+
+    const events = allowedDaySet
+      ? this.state.events.filter((ev) => allowedDaySet.has(toKstDateKey(ev.created_at)))
+      : [...this.state.events];
+
+    const wishes = allowedDaySet
+      ? this.state.wishes.filter((w) => allowedDaySet.has(toKstDateKey(w.created_at || w.date)))
+      : [...this.state.wishes];
+
+    if (!dayKeys) {
+      // 'all' 기간: 최근 30일 또는 최초 기록일부터 최대 30일 버킷으로 표시
+      dayKeys = getLastNDaysKeys(30);
+    }
+
+    return { days, dayKeys, events, wishes };
+  }
+
+  renderAnalyticsPanel() {
+    const noticeEl = document.getElementById('analytics-events-notice');
+    const subtitleEl = document.getElementById('analytics-range-subtitle');
+    const { days, dayKeys, events, wishes } = this.getAnalyticsFilteredData();
+
+    const rangeLabel = days ? `최근 ${days}일 (KST)` : '전체 누적 기간';
+    if (subtitleEl) {
+      subtitleEl.textContent = `${rangeLabel} 기준 · 운영 도메인 접속 시 익명 세션 단위로 자동 집계됩니다.`;
+    }
+
+    if (noticeEl) {
+      if (!this.state.eventsTableReady) {
+        noticeEl.hidden = false;
+        noticeEl.textContent =
+          '⚠️ Supabase에 site_events 테이블이 아직 생성되지 않았습니다. 설정 · SQL 가이드의 SQL을 실행하면 방문·이용 통계가 자동 집계됩니다.';
+      } else if (this.state.events.length === 0) {
+        noticeEl.hidden = false;
+        noticeEl.textContent =
+          '🌱 방문·이용 통계 집계가 준비되었습니다. 운영 사이트(theforestay.vercel.app)에 방문자가 들어오면 실시간으로 누적되며, 아래 소원 연등 심층 통계는 현재 DB 데이터로 즉시 표시됩니다.';
+      } else {
+        noticeEl.hidden = true;
+      }
+    }
+
+    // 1. KPI 집계
+    const visitEvents = events.filter((e) => e.event_type === 'visit');
+    const uniqueVisitSessions = new Set(visitEvents.map((e) => e.session_id));
+    const totalVisits = uniqueVisitSessions.size;
+    const todayKey = toKstDateKey(new Date().toISOString());
+    const todayVisits = new Set(
+      visitEvents.filter((e) => toKstDateKey(e.created_at) === todayKey).map((e) => e.session_id)
+    ).size;
+    const avgDailyVisits = days ? (totalVisits / days).toFixed(1) : (totalVisits / Math.max(1, dayKeys.length)).toFixed(1);
+
+    const actionCounts = {
+      meditate: 0,
+      bow: 0,
+      bell: 0,
+      wish_create: 0,
+      hapjang: 0,
+      tea_open: 0,
+      tea_click: 0
+    };
+    for (const ev of events) {
+      if (actionCounts[ev.event_type] !== undefined) {
+        actionCounts[ev.event_type] += 1;
+      }
+    }
+    const healingTotal =
+      actionCounts.meditate + actionCounts.bow + actionCounts.bell + actionCounts.hapjang;
+
+    const sowonCount = wishes.filter((w) => w.space === 'sowonjeong').length;
+    const chagyeongCount = wishes.length - sowonCount;
+    const wishHapjangSum = wishes.reduce((sum, w) => sum + (Number(w.hapjang) || 0), 0);
+    const avgWishHapjang = wishes.length > 0 ? (wishHapjangSum / wishes.length).toFixed(1) : '0.0';
+
+    const teaConv =
+      actionCounts.tea_open > 0
+        ? Math.round((actionCounts.tea_click / actionCounts.tea_open) * 100)
+        : 0;
+
+    document.getElementById('stat-visits').textContent = `${totalVisits.toLocaleString()}명`;
+    document.getElementById('stat-visits-sub').textContent =
+      `오늘 ${todayVisits}명 · 일평균 ${avgDailyVisits}명`;
+
+    document.getElementById('stat-interactions').textContent = `${healingTotal.toLocaleString()}회`;
+    document.getElementById('stat-interactions-sub').textContent =
+      `명상 ${actionCounts.meditate} · 합장 ${actionCounts.bow + actionCounts.hapjang} · 풍경종 ${actionCounts.bell}`;
+
+    document.getElementById('stat-wishes').textContent = `${wishes.length.toLocaleString()}개`;
+    document.getElementById('stat-wishes-sub').textContent =
+      `차경루 ${chagyeongCount} · 소원정 ${sowonCount} · 평균 합장 ${avgWishHapjang}`;
+
+    document.getElementById('stat-tea').textContent = `${actionCounts.tea_open.toLocaleString()}회`;
+    document.getElementById('stat-tea-sub').textContent =
+      `송금 클릭 ${actionCounts.tea_click}회 (전환율 ${teaConv}%)`;
+
+    // 2. 차트 및 상세 섹션 렌더링
+    this.renderAnalyticsDailyChart(dayKeys, visitEvents, wishes);
+    this.renderAnalyticsHourlyChart(visitEvents);
+    this.renderAnalyticsDevices(visitEvents);
+    this.renderAnalyticsReferrers(visitEvents);
+    this.renderAnalyticsActions(actionCounts, totalVisits);
+    this.renderAnalyticsSpaceAndWeekday(wishes);
+    this.renderAnalyticsTagTable(wishes);
+    this.renderAnalyticsTopWishes(wishes);
+  }
+
+  renderAnalyticsDailyChart(dayKeys, visitEvents, wishes) {
+    const wrap = document.getElementById('analytics-daily-chart');
+    if (!wrap) return;
+
+    const visitMap = new Map(dayKeys.map((d) => [d.key, new Set()]));
+    const wishMap = new Map(dayKeys.map((d) => [d.key, 0]));
+
+    for (const ev of visitEvents) {
+      const k = toKstDateKey(ev.created_at);
+      if (visitMap.has(k)) visitMap.get(k).add(ev.session_id);
+    }
+    for (const w of wishes) {
+      const k = toKstDateKey(w.created_at || w.date);
+      if (wishMap.has(k)) wishMap.set(k, wishMap.get(k) + 1);
+    }
+
+    const visitVals = dayKeys.map((d) => visitMap.get(d.key).size);
+    const wishVals = dayKeys.map((d) => wishMap.get(d.key));
+    const maxVal = Math.max(1, ...visitVals, ...wishVals);
+
+    const step = dayKeys.length > 16 ? 3 : dayKeys.length > 10 ? 2 : 1;
+    wrap.style.gridTemplateColumns = `repeat(${dayKeys.length}, minmax(16px, 1fr))`;
+
+    wrap.innerHTML = dayKeys
+      .map((d, i) => {
+        const v = visitVals[i];
+        const w = wishVals[i];
+        const vPct = v > 0 ? Math.max(7, Math.round((v / maxVal) * 100)) : 0;
+        const wPct = w > 0 ? Math.max(7, Math.round((w / maxVal) * 100)) : 0;
+        const showLabel = i === 0 || i === dayKeys.length - 1 || i % step === 0;
+        return `
+          <div class="dual-col" title="${d.key} · 방문 ${v}명 / 신규 연등 ${w}건">
+            <div class="dual-bars">
+              <div class="dual-track">
+                <div class="${v > 0 ? 'dual-fill-visit' : 'dual-fill-zero'}" style="height: ${vPct}%"></div>
+              </div>
+              <div class="dual-track">
+                <div class="${w > 0 ? 'dual-fill-wish' : 'dual-fill-zero'}" style="height: ${wPct}%"></div>
+              </div>
+            </div>
+            <span class="bar-date">${showLabel ? d.shortLabel : ''}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  renderAnalyticsHourlyChart(visitEvents) {
+    const wrap = document.getElementById('analytics-hourly-chart');
+    const peakEl = document.getElementById('stat-peak-hour');
+    if (!wrap) return;
+
+    const hours = new Array(24).fill(0);
+    for (const ev of visitEvents) {
+      const d = new Date(ev.created_at);
+      if (Number.isNaN(d.getTime())) continue;
+      const kstHour = new Date(d.getTime() + 9 * 60 * 60 * 1000).getUTCHours();
+      hours[kstHour] += 1;
+    }
+
+    const maxHourVal = Math.max(...hours);
+    const peakIdx = maxHourVal > 0 ? hours.indexOf(maxHourVal) : -1;
+    if (peakEl) {
+      peakEl.textContent =
+        peakIdx >= 0 ? `피크 ${String(peakIdx).padStart(2, '0')}시 (${maxHourVal}건)` : '데이터 대기 중';
+    }
+
+    const denom = Math.max(1, maxHourVal);
+    wrap.innerHTML = hours
+      .map((cnt, hr) => {
+        const pct = cnt > 0 ? Math.max(8, Math.round((cnt / denom) * 100)) : 0;
+        const cls = cnt === 0 ? 'hour-fill is-zero' : hr === peakIdx ? 'hour-fill is-peak' : 'hour-fill';
+        const label = hr % 3 === 0 ? `${hr}` : '';
+        return `
+          <div class="hour-col" title="${String(hr).padStart(2, '0')}시: ${cnt}회 방문">
+            <div class="hour-track">
+              <div class="${cls}" style="height: ${pct}%"></div>
+            </div>
+            <span class="hour-label">${label}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  renderAnalyticsDevices(visitEvents) {
+    const box = document.getElementById('analytics-device-box');
+    if (!box) return;
+
+    const sessionDevice = new Map();
+    for (const ev of visitEvents) {
+      if (!sessionDevice.has(ev.session_id)) {
+        sessionDevice.set(ev.session_id, ev.device_type === 'mobile' ? 'mobile' : 'desktop');
+      }
+    }
+
+    let desktop = 0;
+    let mobile = 0;
+    for (const dev of sessionDevice.values()) {
+      if (dev === 'mobile') mobile += 1;
+      else desktop += 1;
+    }
+
+    const total = desktop + mobile;
+    const desktopPct = total > 0 ? Math.round((desktop / total) * 100) : 50;
+    const mobilePct = total > 0 ? 100 - desktopPct : 50;
+
+    box.innerHTML = `
+      <div class="split-bar-track" aria-label="기기 비율">
+        <div class="split-seg-primary" style="width: ${total > 0 ? desktopPct : 0}%"></div>
+        <div class="split-seg-secondary" style="width: ${total > 0 ? mobilePct : 0}%"></div>
+      </div>
+      <div class="split-legend-grid">
+        <div class="split-stat-card">
+          <span class="split-stat-label"><span class="legend-dot dot-visit"></span>PC 데스크톱</span>
+          <span class="split-stat-val">${desktop.toLocaleString()}명</span>
+          <span class="split-stat-pct">${total > 0 ? `${desktopPct}%` : '대기 중'}</span>
+        </div>
+        <div class="split-stat-card">
+          <span class="split-stat-label"><span class="legend-dot dot-wish"></span>모바일 · 태블릿</span>
+          <span class="split-stat-val">${mobile.toLocaleString()}명</span>
+          <span class="split-stat-pct">${total > 0 ? `${mobilePct}%` : '대기 중'}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  renderAnalyticsReferrers(visitEvents) {
+    const listEl = document.getElementById('analytics-referrer-list');
+    if (!listEl) return;
+
+    const sessionRef = new Map();
+    for (const ev of visitEvents) {
+      if (!sessionRef.has(ev.session_id)) {
+        sessionRef.set(ev.session_id, ev.referrer_host || 'direct');
+      }
+    }
+
+    if (sessionRef.size === 0) {
+      listEl.innerHTML = '<p class="room-empty-note">방문 기록이 쌓이면 유입 도메인 및 UTM 채널이 표시됩니다.</p>';
+      return;
+    }
+
+    const counts = new Map();
+    for (const ref of sessionRef.values()) {
+      counts.set(ref, (counts.get(ref) || 0) + 1);
+    }
+
+    const total = sessionRef.size;
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+    listEl.innerHTML = top
+      .map(([host, cnt]) => {
+        const label = host === 'direct' ? '직접 방문 / 북마크' : host;
+        const pct = Math.round((cnt / total) * 100);
+        return `
+          <div class="dist-row">
+            <div class="dist-row-head">
+              <span>${escapeHtml(label)}</span>
+              <span>${cnt}명 (${pct}%)</span>
+            </div>
+            <div class="dist-bar-bg">
+              <div class="dist-bar-fill is-blue" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  renderAnalyticsActions(actionCounts, totalVisits) {
+    const listEl = document.getElementById('analytics-action-list');
+    if (!listEl) return;
+
+    const entries = Object.entries(ACTION_EVENT_LABELS).map(([key, meta]) => ({
+      key,
+      label: `${meta.icon} ${meta.label}`,
+      count: actionCounts[key] || 0
+    }));
+
+    const maxCnt = Math.max(1, ...entries.map((e) => e.count));
+    listEl.innerHTML = entries
+      .map((item) => {
+        const widthPct = item.count > 0 ? Math.max(6, Math.round((item.count / maxCnt) * 100)) : 0;
+        const rateText =
+          totalVisits > 0 && item.count > 0
+            ? ` · 방문대비 ${Math.round((item.count / totalVisits) * 100)}%`
+            : '';
+        return `
+          <div class="dist-row">
+            <div class="dist-row-head">
+              <span>${item.label}</span>
+              <span>${item.count.toLocaleString()}회${rateText}</span>
+            </div>
+            <div class="dist-bar-bg">
+              <div class="dist-bar-fill is-jade" style="width: ${widthPct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  renderAnalyticsSpaceAndWeekday(wishes) {
+    const spaceBox = document.getElementById('analytics-space-box');
+    const weekdayWrap = document.getElementById('analytics-weekday-chart');
+
+    if (spaceBox) {
+      const sowon = wishes.filter((w) => w.space === 'sowonjeong').length;
+      const chagyeong = wishes.length - sowon;
+      const total = wishes.length;
+      const chPct = total > 0 ? Math.round((chagyeong / total) * 100) : 0;
+      const swPct = total > 0 ? 100 - chPct : 0;
+
+      spaceBox.innerHTML = `
+        <div class="split-bar-track">
+          <div class="split-seg-secondary" style="width: ${chPct}%"></div>
+          <div class="split-seg-primary" style="width: ${swPct}%"></div>
+        </div>
+        <div class="split-legend-grid">
+          <div class="split-stat-card">
+            <span class="split-stat-label"><span class="legend-dot dot-wish"></span>차경루 처마</span>
+            <span class="split-stat-val">${chagyeong.toLocaleString()}개</span>
+            <span class="split-stat-pct">${total > 0 ? `${chPct}%` : '0%'}</span>
+          </div>
+          <div class="split-stat-card">
+            <span class="split-stat-label"><span class="legend-dot dot-visit"></span>소원정</span>
+            <span class="split-stat-val">${sowon.toLocaleString()}개</span>
+            <span class="split-stat-pct">${total > 0 ? `${swPct}%` : '0%'}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    if (weekdayWrap) {
+      const counts = new Array(7).fill(0); // 0=월 .. 6=일
+      for (const w of wishes) {
+        const key = toKstDateKey(w.created_at || w.date);
+        if (!key) continue;
+        const d = new Date(`${key}T00:00:00Z`);
+        if (Number.isNaN(d.getTime())) continue;
+        const jsDay = d.getUTCDay(); // 0=일, 1=월 ... 6=토
+        const monIdx = (jsDay + 6) % 7;
+        counts[monIdx] += 1;
+      }
+
+      const maxVal = Math.max(1, ...counts);
+      weekdayWrap.innerHTML = WEEKDAY_LABELS.map((label, idx) => {
+        const val = counts[idx];
+        const pct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 0;
+        return `
+          <div class="bar-col" title="${label}요일: ${val}건">
+            <span class="bar-count">${val > 0 ? val : ''}</span>
+            <div class="bar-track">
+              <div class="bar-fill ${val === 0 ? 'is-zero' : ''}" style="height: ${pct}%"></div>
+            </div>
+            <span class="bar-date">${label}</span>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  renderAnalyticsTagTable(wishes) {
+    const tbody = document.getElementById('analytics-tag-tbody');
+    if (!tbody) return;
+
+    const map = new Map(TAG_LIST.map((tag) => [tag, { count: 0, hapjang: 0 }]));
+    for (const w of wishes) {
+      const tag = w.tag || '기타';
+      if (!map.has(tag)) map.set(tag, { count: 0, hapjang: 0 });
+      const rec = map.get(tag);
+      rec.count += 1;
+      rec.hapjang += Number(w.hapjang) || 0;
+    }
+
+    const total = wishes.length;
+    const rows = [...map.entries()].sort((a, b) => b[1].count - a[1].count || b[1].hapjang - a[1].hapjang);
+
+    tbody.innerHTML = rows
+      .map(([tag, rec]) => {
+        const pct = total > 0 ? Math.round((rec.count / total) * 100) : 0;
+        const avg = rec.count > 0 ? (rec.hapjang / rec.count).toFixed(1) : '0.0';
+        return `
+          <tr>
+            <td><strong>${escapeHtml(tag)}</strong></td>
+            <td class="num">${rec.count.toLocaleString()}</td>
+            <td class="num">${pct}%</td>
+            <td class="num">${rec.hapjang.toLocaleString()}</td>
+            <td class="num">${avg}</td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  renderAnalyticsTopWishes(wishes) {
+    const listEl = document.getElementById('analytics-top-wishes');
+    if (!listEl) return;
+
+    const top5 = wishes
+      .filter((w) => !w.is_hidden)
+      .sort((a, b) => (b.hapjang || 0) - (a.hapjang || 0) || new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .slice(0, 5);
+
+    if (top5.length === 0) {
+      listEl.innerHTML = '<div class="empty-state">선택한 기간에 공개된 소원 연등이 없습니다.</div>';
+      return;
+    }
+
+    listEl.innerHTML = top5
+      .map((w, idx) => {
+        const rank = idx + 1;
+        const colorKey = COLOR_LABELS[w.color] ? w.color : 'amber';
+        const wishUrl = `/?wish=${encodeURIComponent(w.id)}`;
+        return `
+          <div class="top-wish-row">
+            <span class="rank-badge ${rank <= 3 ? `rank-${rank}` : ''}">${rank}</span>
+            <div class="top-wish-body">
+              <div class="top-wish-meta">
+                <span class="lantern-dot color-${colorKey}"></span>
+                <span>${escapeHtml(getSpaceLabel(w.space))}</span>
+                <span>·</span>
+                <span>${escapeHtml(w.tag)}</span>
+                <span>·</span>
+                <strong>${escapeHtml(w.author)}</strong>
+                <span>·</span>
+                <span>${escapeHtml(w.date || toKstDateKey(w.created_at))}</span>
+              </div>
+              <p class="top-wish-quote">${escapeHtml(w.text)}</p>
+            </div>
+            <div class="top-wish-right">
+              <span class="hapjang-cell">🙏 ${Number(w.hapjang).toLocaleString()}</span>
+              <a class="icon-action-btn" href="${wishUrl}" target="_blank" rel="noopener noreferrer">3D↗</a>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  exportAnalyticsCsv() {
+    const { dayKeys, events, wishes } = this.getAnalyticsFilteredData();
+    const daily = new Map(
+      dayKeys.map((d) => [
+        d.key,
+        {
+          date: d.key,
+          visitSessions: new Set(),
+          meditate: 0,
+          bow: 0,
+          bell: 0,
+          hapjang: 0,
+          teaOpen: 0,
+          teaClick: 0,
+          newWishes: 0
+        }
+      ])
+    );
+
+    for (const ev of events) {
+      const k = toKstDateKey(ev.created_at);
+      const rec = daily.get(k);
+      if (!rec) continue;
+      if (ev.event_type === 'visit') rec.visitSessions.add(ev.session_id);
+      else if (ev.event_type === 'meditate') rec.meditate += 1;
+      else if (ev.event_type === 'bow') rec.bow += 1;
+      else if (ev.event_type === 'bell') rec.bell += 1;
+      else if (ev.event_type === 'hapjang') rec.hapjang += 1;
+      else if (ev.event_type === 'tea_open') rec.teaOpen += 1;
+      else if (ev.event_type === 'tea_click') rec.teaClick += 1;
+    }
+
+    for (const w of wishes) {
+      const k = toKstDateKey(w.created_at || w.date);
+      const rec = daily.get(k);
+      if (rec) rec.newWishes += 1;
+    }
+
+    const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = ['날짜(KST)', '방문세션', '신규연등', '명상하기', '합장인사', '연등합장', '풍경종', '후원열람', '후원클릭'];
+    const lines = [
+      headers.map(csvEscape).join(','),
+      ...[...daily.values()].map((r) =>
+        [
+          r.date,
+          r.visitSessions.size,
+          r.newWishes,
+          r.meditate,
+          r.bow,
+          r.hapjang,
+          r.bell,
+          r.teaOpen,
+          r.teaClick
+        ]
+          .map(csvEscape)
+          .join(',')
+      )
+    ];
+
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {
+      type: 'text/csv;charset=utf-8;'
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `theforestay-analytics-${this.state.statsRange}-${toKstDateKey(new Date().toISOString())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    this.showToast('⬇️ 일별 산사 이용 통계 CSV를 저장했습니다.');
   }
 
   /* =========================================================================

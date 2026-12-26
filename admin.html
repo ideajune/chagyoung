@@ -8,7 +8,7 @@
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <title>The Forestay — 청풍명월 관리자</title>
-  <link rel="stylesheet" href="/admin.css?v=20261225-admin1" />
+  <link rel="stylesheet" href="/admin.css?v=20261226-analytics" />
 </head>
 <body>
   <!-- 1. 초기 로딩 상태 -->
@@ -123,6 +123,10 @@
           <span class="nav-icon" aria-hidden="true">📊</span>
           <span>운영 요약</span>
         </button>
+        <button class="nav-item" type="button" data-tab="analytics">
+          <span class="nav-icon" aria-hidden="true">📈</span>
+          <span>통계</span>
+        </button>
         <button class="nav-item" type="button" data-tab="wishes">
           <span class="nav-icon" aria-hidden="true">🏮</span>
           <span>소원 연등 관리</span>
@@ -188,6 +192,7 @@
       <!-- 모바일 탭 바 -->
       <nav class="mobile-tabbar" id="mobile-tabbar" aria-label="모바일 관리자 탭">
         <button class="mobile-tab active" type="button" data-tab="overview">📊 요약</button>
+        <button class="mobile-tab" type="button" data-tab="analytics">📈 통계</button>
         <button class="mobile-tab" type="button" data-tab="wishes">🏮 연등</button>
         <button class="mobile-tab" type="button" data-tab="rooms">🌿 산방</button>
         <button class="mobile-tab" type="button" data-tab="settings">🛡️ 설정</button>
@@ -275,6 +280,177 @@
               </button>
             </div>
             <div class="recent-wishes-list" id="recent-wishes-list"></div>
+          </article>
+        </section>
+
+        <!-- TAB 1-2: 통계 분석 -->
+        <section class="tab-panel" id="panel-analytics" data-panel="analytics">
+          <div class="analytics-header-card panel-card">
+            <div>
+              <h2 class="card-title">산사 방문 · 힐링 이용 · 연등 통계</h2>
+              <p class="card-subtitle" id="analytics-range-subtitle">
+                운영 도메인 방문 및 기능 이용을 익명 세션 단위로 자동 집계합니다.
+              </p>
+            </div>
+            <div class="analytics-controls">
+              <div class="period-segmented" id="stats-period-picker" role="group" aria-label="통계 기간 선택">
+                <button class="period-btn" type="button" data-range="7d">7일</button>
+                <button class="period-btn" type="button" data-range="14d">14일</button>
+                <button class="period-btn active" type="button" data-range="30d">30일</button>
+                <button class="period-btn" type="button" data-range="all">전체</button>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="export-stats-csv-btn" type="button">
+                ⬇️ 통계 CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="analytics-notice" id="analytics-events-notice" hidden></div>
+
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">방문 세션</span>
+                <span class="kpi-icon">👣</span>
+              </div>
+              <div class="kpi-value" id="stat-visits">0명</div>
+              <p class="kpi-sub" id="stat-visits-sub">오늘 0명 · 일평균 0.0명</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">힐링 활동 총합</span>
+                <span class="kpi-icon">🧘</span>
+              </div>
+              <div class="kpi-value" id="stat-interactions">0회</div>
+              <p class="kpi-sub" id="stat-interactions-sub">명상 0 · 합장 0 · 풍경종 0</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">기간 신규 연등</span>
+                <span class="kpi-icon">🏮</span>
+              </div>
+              <div class="kpi-value" id="stat-wishes">0개</div>
+              <p class="kpi-sub" id="stat-wishes-sub">차경루 0 · 소원정 0 · 평균 합장 0.0</p>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">차 한 잔 후원 관심</span>
+                <span class="kpi-icon">🍵</span>
+              </div>
+              <div class="kpi-value" id="stat-tea">0회</div>
+              <p class="kpi-sub" id="stat-tea-sub">모달 열람 0 · 송금 클릭 0 (0%)</p>
+            </article>
+          </div>
+
+          <div class="overview-grid">
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">일별 방문 · 연등 추이</h2>
+                  <p class="card-subtitle">한국 시간(KST) 기준 일별 방문 세션과 신규 연등 비교</p>
+                </div>
+                <div class="chart-legend">
+                  <span class="legend-item"><span class="legend-dot dot-visit"></span>방문 세션</span>
+                  <span class="legend-item"><span class="legend-dot dot-wish"></span>신규 연등</span>
+                </div>
+              </div>
+              <div class="dual-chart-wrap" id="analytics-daily-chart"></div>
+            </article>
+
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">시간대별 방문 분포 (0~23시 KST)</h2>
+                  <p class="card-subtitle">어느 시간대에 나그네가 가장 많이 찾는지 확인합니다.</p>
+                </div>
+                <span class="chip-muted" id="stat-peak-hour">피크 -</span>
+              </div>
+              <div class="hourly-chart-wrap" id="analytics-hourly-chart"></div>
+            </article>
+          </div>
+
+          <div class="analytics-grid-3">
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">접속 기기 비율</h2>
+                  <p class="card-subtitle">방문 세션 기준 PC · 모바일 분포</p>
+                </div>
+              </div>
+              <div id="analytics-device-box"></div>
+            </article>
+
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">주요 유입 경로</h2>
+                  <p class="card-subtitle">Referrer 도메인 · <code>utm_source</code> 기준</p>
+                </div>
+              </div>
+              <div class="dist-list" id="analytics-referrer-list"></div>
+            </article>
+
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">기능별 이용 현황</h2>
+                  <p class="card-subtitle">선택 기간 내 산사 주요 인터랙션 횟수</p>
+                </div>
+              </div>
+              <div class="dist-list" id="analytics-action-list"></div>
+            </article>
+          </div>
+
+          <div class="overview-grid">
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">공간별 · 요일별 연등 패턴</h2>
+                  <p class="card-subtitle">차경루 처마 vs 소원정 분포 및 요일별 등록 추이</p>
+                </div>
+              </div>
+              <div id="analytics-space-box"></div>
+              <div class="dist-section">
+                <h3 class="dist-title">요일별 연등 등록 (월~일 KST)</h3>
+                <div class="weekday-chart-wrap" id="analytics-weekday-chart"></div>
+              </div>
+            </article>
+
+            <article class="panel-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">갈래별 연등 · 공감 분석</h2>
+                  <p class="card-subtitle">소원 갈래별 등록 건수와 평균 합장 수</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="mini-stat-table" aria-label="갈래별 연등 통계">
+                  <thead>
+                    <tr>
+                      <th>소원 갈래</th>
+                      <th class="num">연등 수</th>
+                      <th class="num">비중</th>
+                      <th class="num">총 합장</th>
+                      <th class="num">평균 합장</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analytics-tag-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">공감이 가장 많은 소원 연등 TOP 5</h2>
+                <p class="card-subtitle">선택 기간 내 합장 수가 높은 공개 연등 순위</p>
+              </div>
+            </div>
+            <div class="top-wishes-list" id="analytics-top-wishes"></div>
           </article>
         </section>
 
@@ -573,6 +749,6 @@
   <!-- 6. 토스트 배너 -->
   <div class="admin-toast" id="admin-toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/src/admin/adminApp.js?v=20261225-admin2"></script>
+  <script type="module" src="/src/admin/adminApp.js?v=20261226-analytics"></script>
 </body>
 </html>

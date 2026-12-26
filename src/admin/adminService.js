@@ -94,6 +94,57 @@ create policy "wishes_delete_admin"
   on public.wishes for delete to authenticated
   using ((select public.is_sansa_admin()));
 
+-- 방문·이용 통계 이벤트 테이블 (익명 세션 집계, 열람·삭제는 관리자 전용)
+create table if not exists public.site_events (
+  id bigint generated always as identity primary key,
+  session_id text not null check (char_length(session_id) between 6 and 64),
+  event_type text not null check (
+    event_type in ('visit', 'meditate', 'bow', 'bell', 'wish_create', 'hapjang', 'tea_open', 'tea_click')
+  ),
+  device_type text not null default 'desktop' check (device_type in ('desktop', 'mobile')),
+  referrer_host text not null default 'direct' check (char_length(referrer_host) <= 120),
+  space text not null default 'cheongpungsa' check (space in ('cheongpungsa', 'sowonjeong')),
+  meta text not null default '' check (char_length(meta) <= 120),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_site_events_created_at on public.site_events (created_at desc);
+create index if not exists idx_site_events_type_created_at on public.site_events (event_type, created_at desc);
+
+alter table public.site_events enable row level security;
+revoke all on table public.site_events from public, anon;
+revoke update, delete, truncate, references, trigger on table public.site_events from authenticated;
+grant insert on table public.site_events to anon, authenticated;
+grant select, delete on table public.site_events to authenticated;
+
+drop policy if exists "site_events_insert_anon" on public.site_events;
+create policy "site_events_insert_anon"
+  on public.site_events for insert to anon
+  with check (
+    event_type in ('visit', 'meditate', 'bow', 'bell', 'wish_create', 'hapjang', 'tea_open', 'tea_click')
+    and device_type in ('desktop', 'mobile')
+    and char_length(session_id) between 6 and 64
+  );
+
+drop policy if exists "site_events_insert_authenticated" on public.site_events;
+create policy "site_events_insert_authenticated"
+  on public.site_events for insert to authenticated
+  with check (
+    event_type in ('visit', 'meditate', 'bow', 'bell', 'wish_create', 'hapjang', 'tea_open', 'tea_click')
+    and device_type in ('desktop', 'mobile')
+    and char_length(session_id) between 6 and 64
+  );
+
+drop policy if exists "site_events_select_admin" on public.site_events;
+create policy "site_events_select_admin"
+  on public.site_events for select to authenticated
+  using ((select public.is_sansa_admin()));
+
+drop policy if exists "site_events_delete_admin" on public.site_events;
+create policy "site_events_delete_admin"
+  on public.site_events for delete to authenticated
+  using ((select public.is_sansa_admin()));
+
 ${insertLine}`;
 }
 
@@ -265,6 +316,41 @@ export class AdminService {
       is_hidden: Boolean(row.is_hidden),
       hapjang: Math.max(1, Number(row.hapjang) || 1)
     }));
+  }
+
+  /* =========================================================================
+     방문 · 이용 통계 이벤트 조회 (public.site_events)
+     ========================================================================= */
+  async fetchSiteEvents({ maxRows = 5000 } = {}) {
+    await this.init();
+    const pageSize = 1000;
+    const allEvents = [];
+    let offset = 0;
+
+    while (offset < maxRows) {
+      const end = Math.min(offset + pageSize - 1, maxRows - 1);
+      const { data, error } = await this.supabase
+        .from('site_events')
+        .select('id, session_id, event_type, device_type, referrer_host, space, meta, created_at')
+        .order('created_at', { ascending: false })
+        .range(offset, end);
+
+      if (error) {
+        const msg = String(error.message || '');
+        const code = String(error.code || '');
+        if (code === '42P01' || code === 'PGRST205' || /site_events/i.test(msg)) {
+          return { events: [], tableReady: false };
+        }
+        throw new Error(`통계 이벤트 조회 실패: ${msg}`);
+      }
+
+      const batch = data || [];
+      allEvents.push(...batch);
+      if (batch.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    return { events: allEvents, tableReady: true };
   }
 
   async createWish({ space = 'cheongpungsa', color, author, tag, text, hapjang = 1, is_hidden = false }) {

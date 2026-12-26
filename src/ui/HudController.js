@@ -5,6 +5,7 @@
 import { SPACE_META, TEA_SUPPORT_CONFIG, LANTERN_COLORS } from '../config/constants.js';
 import { isInSowonjeongZone } from '../config/worldConfig.js';
 import { WishStore, normalizeWishSpace } from './WishStore.js';
+import { analyticsTracker } from '../network/AnalyticsTracker.js';
 
 export class HudController {
   constructor({ wishStore, propsManager, cameraController, audioEngine }) {
@@ -53,7 +54,10 @@ export class HudController {
 
     document
       .getElementById('spirit-bow-btn')
-      ?.addEventListener('click', () => wandererManager.triggerGreeting());
+      ?.addEventListener('click', () => {
+        analyticsTracker.track('bow');
+        wandererManager.triggerGreeting();
+      });
     document
       .getElementById('spirit-stack-btn')
       ?.addEventListener('click', () => wandererManager.togglePosture());
@@ -483,6 +487,7 @@ export class HudController {
     }
 
     this.multiplayerClient?.publishWishHapjang(wish.id, wish.hapjang);
+    analyticsTracker.track('hapjang', { space: normalizeWishSpace(wish.space) });
     this.propsManager.spawnHapjangParticles3D(wish.id, this.activeLanternWorldPos);
     this.showToast('🙏 따뜻한 합장의 마음이 3D 연등 불빛을 타고 하늘로 피어오릅니다.');
   }
@@ -554,6 +559,7 @@ export class HudController {
     if (counter) counter.textContent = '0 / 90자';
 
     this.closeWriteModal();
+    analyticsTracker.track('wish_create', { space: targetSpace, meta: tag });
     this.openWishReader(newWish.id);
     this.propsManager.spawnHapjangParticles3D(newWish.id, this.activeLanternWorldPos);
     const placePrefix = targetSpace === 'sowonjeong' ? '소원정에 ' : '';
@@ -626,6 +632,7 @@ export class HudController {
     this.propsManager.exciteWindBell();
     if (!fromRemote) {
       this.multiplayerClient?.sendAction('bell', {});
+      analyticsTracker.track('bell');
       this.showToast('🔔 처마 끝 풍경종이 은은하게 울립니다.');
     }
   }
@@ -759,6 +766,7 @@ export class HudController {
 
     document.getElementById('tea-modal-backdrop')?.classList.add('open');
     document.getElementById('tea-support-btn')?.setAttribute('aria-expanded', 'true');
+    analyticsTracker.track('tea_open');
   }
 
   closeTeaModal() {
@@ -819,6 +827,8 @@ export class HudController {
     const tier =
       TEA_SUPPORT_CONFIG.tiers.find((item) => item.id === this.selectedTeaTierId) ||
       TEA_SUPPORT_CONFIG.tiers[0];
+
+    analyticsTracker.track('tea_click', { meta: `${channel}:${tier?.id || ''}` });
 
     if (channel === 'global') {
       const globalUrl = TEA_SUPPORT_CONFIG.buyMeATeaUrl?.trim();
